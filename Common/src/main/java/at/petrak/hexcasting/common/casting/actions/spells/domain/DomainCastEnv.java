@@ -13,6 +13,7 @@ import at.petrak.hexcasting.api.casting.mishaps.MishapDisallowedSpell;
 import at.petrak.hexcasting.api.pigment.FrozenPigment;
 import at.petrak.hexcasting.api.utils.MediaHelper;
 import at.petrak.hexcasting.xplat.IXplatAbstractions;
+import dev.hexspoon.HexSpoon;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -48,10 +49,10 @@ public class DomainCastEnv extends CastingEnvironment {
 
     /** 地领域半价的法术：高阶拾取与方块工程。 */
     private static final Set<Identifier> EARTH_ACTIONS = Set.of(
-        HexAPI.modLoc("advanced_pickup"),
+        HexSpoon.id("advanced_pickup"),
         HexAPI.modLoc("place_block"),
         HexAPI.modLoc("break_block"),
-        HexAPI.modLoc("fall_block"),
+        HexSpoon.id("fall_block"),
         HexAPI.modLoc("cycle_variant"),
         HexAPI.modLoc("conjure_block"),
         HexAPI.modLoc("conjure_light"),
