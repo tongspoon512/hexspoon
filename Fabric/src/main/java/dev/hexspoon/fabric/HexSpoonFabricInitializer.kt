@@ -150,7 +150,15 @@ object HexSpoonFabricInitializer : ModInitializer {
 
         HexDebugAttributes.register(bind(BuiltInRegistries.ATTRIBUTE))
         // 26.1 可能在 mod 初始化前就烘焙了玩家默认属性，注册完新属性后需要重建供应商。
-        FabricDefaultAttributeRegistry.register(EntityType.PLAYER, Player.createAttributes())
+        // 必须把 HexDebug 的三个属性显式加回去，否则 Player 的供应商里没有它们，
+        // 首次读取 personal_media_regen 时会抛 IllegalArgumentException。
+        FabricDefaultAttributeRegistry.register(
+            EntityType.PLAYER,
+            Player.createAttributes()
+                .add(HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA))
+                .add(HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA_MAX))
+                .add(HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA_REGEN))
+        )
 
         HexDebugActions.register(bind(IXplatAbstractions.INSTANCE.actionRegistry))
         HexCassetteActions.register(bind(IXplatAbstractions.INSTANCE.actionRegistry))

@@ -1,5 +1,6 @@
 package dev.hexspoon.mixin.client;
 
+import dev.hexspoon.client.HexSpoonPositionAccess;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

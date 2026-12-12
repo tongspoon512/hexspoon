@@ -1,6 +1,7 @@
 package dev.hexspoon.mixin.client;
 
 import at.petrak.hexcasting.client.sound.GridSoundInstance;
+import dev.hexspoon.client.HexSpoonPositionAccess;
 import dev.hexspoon.client.gui.HexSpoonSpellcastingScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
