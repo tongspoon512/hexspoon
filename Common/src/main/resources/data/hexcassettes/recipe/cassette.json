@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "hexcasting:charged_amethyst",
+    "D": "#hexcassettes:music_discs"
+  },
+  "pattern": [
+    " A ",
+    "ADA",
+    " A "
+  ],
+  "result": {
+    "id": "hexcassettes:cassette"
+  }
+}

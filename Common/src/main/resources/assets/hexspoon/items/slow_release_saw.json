@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "hexspoon:item/slow_release_saw"
+  }
+}

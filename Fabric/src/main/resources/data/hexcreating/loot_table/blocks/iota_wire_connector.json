@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:block",
+  "pools": [],
+  "random_sequence": "hexcreating:blocks/iota_wire_connector"
+}

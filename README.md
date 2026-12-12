@@ -1,0 +1,162 @@
+# HexSpoon
+
+![封面](artwork/cover.jpg)
+
+**HexSpoon** 是 [Hex Casting（咒法学）](https://github.com/gamma-delta/HexMod) 26.1.2 分支的非官方附属合集，把原本零散缝合在 HexCasting 移植版里的额外玩法整体抽离，做成一个独立的、Fabric / NeoForge 双加载器模组。
+
+> 本体负责咒法的骨架，HexSpoon 负责往汤里加料。
+
+- 模组 ID：`hexspoon`
+- 版本：`0.1.0`
+- 环境：客户端 + 服务端（键盘施法界面等部分内容仅客户端）
+- 许可：MIT
+
+## 依赖
+
+| 类型 | Fabric | NeoForge |
+| --- | --- | --- |
+| 必需 | HexCasting `0.11.4`（26.1.2）、Fabric API、Fabric Language Kotlin、Cloth Config | HexCasting `0.11.4`（26.1.2）、Kotlin for Forge、Cloth Config |
+| 可选 | Create（Create-Fly）、Patchouli、ModMenu、JEI | Create（Create: Adapted）、Patchouli |
+| 软联动 | 未安装 Create 时不会触碰任何 Create 相关类 | 同左 |
+
+## 内容
+
+### 咒术拖延（来自 HexDebug）
+- **剪接台**：把已画好的图案拆成笔画、可视化拼接与编辑。
+- **个人媒质**：玩家自带媒质池，随启迪进度解锁，按配置自动回复，参与媒质扫描并拥有最高消耗优先级。
+- **施法调度**：延后执行的咒术队列（`OpScheduleCall`），支持跨 tick 运行与玩家下线清理。
+
+### 磁带（来自 HexCassettes）
+- 可录制的咒术磁带：把图案序列录进磁带，随时播放。
+- 槽位上限、死亡保留、重生同步、跨维度同步与进度触发。
+- 磁带界面与快捷键。
+
+### MoreIotas
+- 字符串、矩阵、物品/物品类型、聊天前缀等额外 iota 类型与算术。
+- 成书与书与笔可作为字符串列表 iota 读取。
+- 矩阵尺寸、字符串长度、设置方块字符串开销、命名开销等配置。
+
+### Create 联动（HexCreating）
+- 领域咒核、媒质罐与流体能力，可由 Create 管道与注液器访问。
+- 思想钥匙、分析引擎系列方块与操作图案。
+- 仅在安装 Create 时注册，未安装时完全跳过。
+
+### 自有法术
+- **领域系**：风 / 火 / 水 / 土领域、欧几里得净化、萨莉尔策略、黑白无常策略、摩诃罗迦净化、领域蒸馏。
+- **生活系**：繁殖、催熟、兴奋、无为转变。
+- **移动与交互**：移形换位、拾取物品、进阶拾取、获得经验、坠落方块、布尔平面。
+- **粒子**：`spawn_particles` / `spawn_bezier_particles`。
+- **无下限**：`infinite_void`，领域锁定期间禁止目标施法。
+- **三阳漂移**、**新宿决战**挑战进度。
+
+### 物品
+| 物品 ID | 说明 |
+| --- | --- |
+| `hexspoon:lens_assembly` | 探知透镜组，可查看多方块/实体并进入网格间距界面 |
+| `hexspoon:slow_release_saw` | 缓释锯，已启迪玩家携带时禁止以消耗生命值的方式过载施法 |
+
+> 由四个附属迁移而来的内容保留原有命名空间（`hexdebug:`、`hexcassettes:`、`hexcreating:`），以免破坏旧存档与资源引用；HexSpoon 新内容统一使用 `hexspoon:`。
+
+### Hexcessible 施法界面
+- 键盘直接输入图案（`awsedq` 六方向），带图案补全、别名与内联文档。
+- 可调网格间距与自动补全数量。
+- 无背景遮罩，世界画面直接透出。
+
+### HexParse
+- `/hexparse` 命令：把图案文本或剪贴板内容解析为咒术，直接执行或写入物品。
+- 客户端剪贴板双向互通。
+
+### 教程书
+- 除 Pehkui 外，剪接台、个人媒质、咒术拖延、磁带、MoreIotas、Create 联动、领域/生活/粒子等书页全部随本模组提供，自动叠加进咒法学指南书。
+
+## 配置
+
+由 Cloth Config 生成，位于 `config/hexspoon/`。
+
+`server.json`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| `maxCassettes` | 磁带槽位上限 |
+| `personalMediaPool` | 是否启用个人媒质池 |
+| `personalMediaMax` | 个人媒质池上限 |
+| `personalMediaRegenStep` / `personalMediaRegenInterval` | 每次回复量与间隔（tick） |
+| `personalMediaAfterEnlightened` | 启迪后是否启用 |
+| `enablesMindEnvActions` | 是否允许心灵环境图案 |
+| `bypassesSilencedEnvRestrictions` | 是否绕过静默环境限制 |
+| `showDelayedSpellErrors` | 是否显示延迟咒术的错误 |
+| `maxMatrixSize` / `maxStringLength` | 矩阵维度与字符串长度上限 |
+| `setBlockStringCost` / `nameCost` | 设置方块字符串 / 命名的媒质开销 |
+| `idleTransfigurationWhitelist` / `idleTransfigurationBlacklist` | 无为转变的白/黑名单 |
+
+`client.json`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| `gridSpacing` | 施法网格点间距（0.5–2.0） |
+| `patternAutocompleteCount` | 补全候选数量 |
+| `showPatternDocsInAutocomplete` | 补全列表内联显示图案文档 |
+
+## 实现方式
+
+HexSpoon 依赖 HexCasting，并通过 Mixin 注入少数组件，本体不会反向依赖本模组：
+
+| 注入点 | 作用 |
+| --- | --- |
+| `PlayerBasedCastEnv#isVecInRangeEnvironment` | 自有领域视作额外施法范围 |
+| `PlayerBasedCastEnv#extractMediaFromInventory` | 缓释锯拦截过载施法 |
+| `CastingEnvironment#precheckAction` | 无下限领域锁定 |
+| `MediaHelper#scanPlayerForMediaStuff` | 个人媒质池参与媒质扫描 |
+| `ClientMessageHandlers#openSpellGui` | 改用 Hexcessible 施法界面 |
+| `ClientMessageHandlers#newSpellPattern` | 服务端图案更新转发给新界面 |
+| `GridSoundInstance#tick` | 施法界面环境音延续与跟随鼠标 |
+| `FabricXplatImpl` / `NeoForgeXplatImpl#findDataHolder` | 成书作为 iota 数据源 |
+
+## 构建
+
+本仓库与 HexCasting 仓库并列存放（默认目录名 `HexMod`）：
+
+```
+/home/tongsun9
+├── HexMod/        # HexCasting 本体，需先构建
+└── hexspoon/      # 本仓库
+```
+
+`libs/` 下的依赖通过相对符号链接指向 `../HexMod` 的产物与 `HexMod/libs`：
+
+- `libs/hexcasting-{fabric,neoforge}-26.1.2-0.11.4.jar`
+- `libs/patchouli-*.jar`、`libs/create-fly-*.jar`
+- `libs/create-adapted-deps/*.jar`
+
+构建：
+
+```bash
+# 先在本体仓库构建
+cd ../HexMod && ./gradlew :Fabric:jar :NeoForge:jar
+
+# 再构建 HexSpoon
+cd ../hexspoon && ./gradlew :Fabric:jar :NeoForge:jar
+```
+
+产物：
+
+- `Fabric/build/libs/hexspoon-fabric-26.1.2-0.1.0.jar`
+- `NeoForge/build/libs/hexspoon-neoforge-26.1.2-0.1.0.jar`
+
+## 目录结构
+
+```
+Common/   平台无关代码：API、配置、领域/法术、HexParse、Hexcessible 界面、mixin
+Fabric/   平台实现：入口、注册、网络、CCA、客户端初始化、事件
+NeoForge/ 平台实现：入口、注册、网络、附件、客户端初始化、事件
+artwork/  封面与图标源文件
+libs/     依赖 jar 的符号链接
+```
+
+## 致谢
+
+- [Hex Casting](https://github.com/gamma-delta/HexMod) 及其作者
+- [HexDebug](https://github.com/object-Object/HexDebug)、[HexCassettes](https://github.com/miyucomics/HexCassettes)、[MoreIotas](https://github.com/ram-talia/MoreIotas)、[HexCreating](https://github.com/yggdyy/HexCreating) 原作者
+- Create、Patchouli 等前置模组作者
+
+封面由 AI 生成，可自由用于本模组的发布页。

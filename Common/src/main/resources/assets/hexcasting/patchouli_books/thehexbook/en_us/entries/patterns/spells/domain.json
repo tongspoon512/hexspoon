@@ -1,0 +1,102 @@
+{
+  "name": "hexcasting.entry.domain",
+  "category": "hexcasting:patterns/spells",
+  "icon": "minecraft:amethyst_cluster",
+  "sortnum": 4,
+  "advancement": "hexcasting:root",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/wind",
+      "anchor": "hexspoon:domain/wind",
+      "input": "vector, vector, vector, vector, vector",
+      "output": "area",
+      "text": "hexcasting.page.domain.0"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/fire",
+      "anchor": "hexspoon:domain/fire",
+      "input": "vector, vector, vector",
+      "output": "area",
+      "text": "hexcasting.page.domain.fire"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/water",
+      "anchor": "hexspoon:domain/water",
+      "input": "vector, number",
+      "output": "area",
+      "text": "hexcasting.page.domain.water"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/earth",
+      "anchor": "hexspoon:domain/earth",
+      "input": "vector, vector",
+      "output": "area",
+      "text": "hexcasting.page.domain.earth"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.domain.1"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/sariel_strategy",
+      "anchor": "hexspoon:domain/sariel_strategy",
+      "input": "area, list",
+      "output": "",
+      "text": "hexcasting.page.domain.2"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/euclid_purification",
+      "anchor": "hexspoon:domain/euclid_purification",
+      "input": "area",
+      "output": "vector",
+      "text": "hexcasting.page.domain.euclid"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/mahoraga_purification",
+      "anchor": "hexspoon:domain/mahoraga_purification",
+      "input": "vector",
+      "output": "area",
+      "text": "hexcasting.page.domain.mahoraga"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/hei_wuchang_strategy",
+      "anchor": "hexspoon:domain/hei_wuchang_strategy",
+      "input": "area",
+      "output": "",
+      "text": "hexcasting.page.domain.hei"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/bai_wuchang_strategy",
+      "anchor": "hexspoon:domain/bai_wuchang_strategy",
+      "input": "area",
+      "output": "",
+      "text": "hexcasting.page.domain.bai"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:domain/zone_distillation",
+      "anchor": "hexspoon:domain/zone_distillation",
+      "input": "area, bool",
+      "output": "list",
+      "text": "hexcasting.page.domain.zone_distillation"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.domain.3"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.domain.bonus"
+    }
+  ]
+}

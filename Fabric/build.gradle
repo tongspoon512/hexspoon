@@ -1,0 +1,114 @@
+plugins {
+    id 'fabric-loom' version "1.19-SNAPSHOT"
+}
+
+ext.platform = 'fabric'
+
+loom {
+    runs {
+        client {
+            client()
+            setConfigName("HexSpoon Fabric Client")
+        }
+        server {
+            server()
+            setConfigName("HexSpoon Fabric Server")
+        }
+
+        configureEach {
+            runDir "run"
+            ideConfigGenerated(true)
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+
+    maven { url "https://maven.terraformersmc.com/" }
+    maven { url "https://maven.shedaniel.me/" }
+    maven { url 'https://maven.ladysnake.org/releases' }
+    maven { url "https://modmaven.dev" }
+    exclusiveContent {
+        forRepository {
+            maven { url = "https://api.modrinth.com/maven" }
+        }
+        filter { includeGroup "maven.modrinth" }
+    }
+    maven { url "https://jitpack.io" }
+
+    flatDir {
+        dir 'libs'
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    implementation("net.fabricmc:fabric-language-kotlin:${fabricLanguageKotlinVersion}")
+    implementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricVersion}"
+
+    compileOnly "org.jetbrains:annotations:$jetbrainsAnnotationsVersion"
+    compileOnly "com.demonwav.mcdev:annotations:1.0"
+    implementation group: 'com.google.code.findbugs', name: 'jsr305', version: '3.0.1'
+    compileOnly project(":Common")
+
+    // 依赖的 HexCasting（Fabric）
+    compileOnly files(rootProject.file("libs/hexcasting-fabric-$minecraftVersion-${hexcastingVersion}.jar"))
+    runtimeOnly files(rootProject.file("libs/hexcasting-fabric-$minecraftVersion-${hexcastingVersion}.jar"))
+
+    // MoreIotas 矩阵运算
+    implementation "org.ejml:ejml-simple:$ejmlVersion"
+    include "org.ejml:ejml-simple:$ejmlVersion"
+    implementation "org.ejml:ejml-core:$ejmlVersion"
+    include "org.ejml:ejml-core:$ejmlVersion"
+    implementation "org.ejml:ejml-ddense:$ejmlVersion"
+    include "org.ejml:ejml-ddense:$ejmlVersion"
+
+    implementation "org.ladysnake.cardinal-components-api:cardinal-components-base:$cardinalComponentsVersion"
+    implementation "org.ladysnake.cardinal-components-api:cardinal-components-entity:$cardinalComponentsVersion"
+    implementation "org.ladysnake.cardinal-components-api:cardinal-components-item:$cardinalComponentsVersion"
+    implementation "org.ladysnake.cardinal-components-api:cardinal-components-block:$cardinalComponentsVersion"
+
+    implementation(include("com.github.LlamaLad7:MixinExtras:0.1.1"))
+
+    // cloth-config 是硬运行时依赖（配置界面）
+    implementation("me.shedaniel.cloth:cloth-config-fabric:$clothConfigVersion") {
+        exclude(group: "net.fabricmc.fabric-api")
+    }
+
+    compileOnly("mezz.jei:jei-${minecraftVersion}-fabric-api:$jeiVersion")
+    compileOnly("mezz.jei:jei-${minecraftVersion}-common:$jeiVersion")
+
+    compileOnly files(rootProject.file("libs/patchouli-fabric-26.1-${patchouliVersion}.jar"))
+
+    // Create-Fly（mod id "create"）—— HexCreating 内容软依赖
+    compileOnly files(rootProject.file("libs/create-fly-${minecraftVersion}-6.0.9-4.jar"))
+    runtimeOnly files(rootProject.file("libs/create-fly-${minecraftVersion}-6.0.9-4.jar"))
+
+    compileOnly("com.terraformersmc:modmenu:$modmenuVersion")
+}
+
+tasks.named("compileJava", JavaCompile) {
+    source(project(":Common").sourceSets.main.allSource)
+}
+// Loom 默认用 xvfb-run 启动客户端，本机未安装。
+tasks.withType(net.fabricmc.loom.task.RunGameTask).configureEach {
+    useXvfb.set(false)
+}
+compileKotlin {
+    source(project(":Common").sourceSets.main.kotlin)
+}
+
+sourcesJar {
+    from project(":Common").sourceSets.main.allJava
+}
+
+processResources {
+    from project(":Common").sourceSets.main.resources
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}

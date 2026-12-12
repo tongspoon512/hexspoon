@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "hexspoon",
+  "version": "${version}",
+  "name": "HexSpoon",
+  "description": "Hex Casting 的附属合集：剪接台、磁带、MoreIotas、Create 联动，以及领域/生活法术、探知透镜组、缓释锯与 Hexcessible 施法界面。",
+  "authors": [
+    "tongspoon512"
+  ],
+  "contact": {
+    "sources": "https://github.com/tongspoon512/HexCasting-26.1.2-Fabric"
+  },
+  "license": "MIT",
+  "icon": "icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      {
+        "adapter": "kotlin",
+        "value": "dev.hexspoon.fabric.HexSpoonFabricInitializer"
+      }
+    ],
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "dev.hexspoon.fabric.HexSpoonFabricClientInitializer"
+      }
+    ],
+    "cardinal-components": [
+      "dev.hexspoon.fabric.cc.HexSpoonCardinalComponents",
+      "ram.talia.moreiotas.fabric.cc.MoreIotasCardinalComponents"
+    ],
+    "jei_mod_plugin": [
+      "pub.pigeon.yggdyy.hexcreating.client.HexCreatingJeiPlugin"
+    ]
+  },
+  "mixins": [
+    "hexspoon.mixins.json",
+    "hexspoon.fabric.mixins.json"
+  ],
+  "depends": {
+    "minecraft": "=26.1.2",
+    "java": ">=25",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.155.3",
+    "fabric-language-kotlin": ">=1.14.2+kotlin.2.4.21",
+    "hexcasting": ">=0.11.4",
+    "cloth-config": ">=26.1.154"
+  },
+  "suggests": {
+    "modmenu": ">=22.0.0",
+    "patchouli": ">=26.1-94"
+  },
+  "recommends": {
+    "create": "*"
+  }
+}

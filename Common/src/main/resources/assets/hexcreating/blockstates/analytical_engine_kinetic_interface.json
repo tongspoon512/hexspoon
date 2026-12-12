@@ -1,0 +1,27 @@
+{
+    "variants": {
+        "facing=north": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1"
+        },
+        "facing=south": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1",
+            "y": 180
+        },
+        "facing=east": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1",
+            "y": 90
+        },
+        "facing=west": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1",
+            "y": 270
+        },
+        "facing=up": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1",
+            "x": 270
+        },
+        "facing=down": {
+            "model": "hexcreating:block/analytical_engine_kinetic_interface_1",
+            "x": 90
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "minVersion": "0.8",
+  "required": true,
+  "compatibilityLevel": "JAVA_25",
+  "package": "dev.hexspoon.fabric.mixin",
+  "mixins": [
+    "MixinFabricXplatImpl"
+  ],
+  "client": []
+}

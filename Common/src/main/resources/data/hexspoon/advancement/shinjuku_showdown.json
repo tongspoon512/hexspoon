@@ -1,0 +1,23 @@
+{
+  "parent": "hexcasting:root",
+  "display": {
+    "icon": {
+      "id": "minecraft:netherite_sword"
+    },
+    "title": {
+      "translate": "advancement.hexspoon:shinjuku_showdown"
+    },
+    "description": {
+      "translate": "advancement.hexspoon:shinjuku_showdown.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "grant": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

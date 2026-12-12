@@ -1,0 +1,18 @@
+{
+  "name": "hexcasting.action.hexspoon:life/idle_transfiguration",
+  "category": "hexcasting:patterns/great_spells",
+  "icon": "minecraft:zombie_spawn_egg",
+  "sortnum": 20,
+  "advancement": "hexcasting:root",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:life/idle_transfiguration",
+      "anchor": "hexspoon:life/idle_transfiguration",
+      "input": "entity, type",
+      "output": "",
+      "text": "hexcasting.page.life.idle_transfiguration"
+    }
+  ]
+}

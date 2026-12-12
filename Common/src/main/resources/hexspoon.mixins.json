@@ -1,0 +1,16 @@
+{
+  "minVersion": "0.8",
+  "required": true,
+  "compatibilityLevel": "JAVA_25",
+  "package": "dev.hexspoon.mixin",
+  "mixins": [
+    "MixinCastingEnvironment",
+    "MixinMediaHelper",
+    "MixinPlayerBasedCastEnv"
+  ],
+  "client": [
+    "client.GridSoundInstanceAccessor",
+    "client.MixinClientMessageHandlers",
+    "client.MixinGridSoundInstance"
+  ]
+}

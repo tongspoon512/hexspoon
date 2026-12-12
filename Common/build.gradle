@@ -1,0 +1,42 @@
+plugins {
+    id 'org.spongepowered.gradle.vanilla' version '0.3.2'
+}
+
+minecraft {
+    version(minecraftVersion)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.5'
+    implementation group: 'com.google.code.findbugs', name: 'jsr305', version: '3.0.1'
+
+    // 依赖的 HexCasting：编译期读取其 API 与共享类（官方名 jar，无需 remap）
+    compileOnly files(rootProject.file("libs/hexcasting-fabric-$minecraftVersion-${hexcastingVersion}.jar"))
+
+    // MoreIotas 矩阵运算
+    implementation "org.ejml:ejml-simple:$ejmlVersion"
+    implementation "org.ejml:ejml-core:$ejmlVersion"
+    implementation "org.ejml:ejml-ddense:$ejmlVersion"
+
+    compileOnly "org.jetbrains:annotations:$jetbrainsAnnotationsVersion"
+    testCompileOnly "org.jetbrains:annotations:$jetbrainsAnnotationsVersion"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.6.1'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.6.1'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+processResources {
+    def buildProps = project.properties.clone()
+
+    filesMatching(['pack.mcmeta']) {
+        expand buildProps
+    }
+}

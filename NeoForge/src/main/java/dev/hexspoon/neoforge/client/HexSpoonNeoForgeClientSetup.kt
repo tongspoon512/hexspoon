@@ -1,0 +1,60 @@
+package dev.hexspoon.neoforge.client
+
+import dev.hexspoon.neoforge.network.HexSpoonNeoForgePacketHandler
+import gay.`object`.hexdebug.HexDebugRegistry
+import gay.`object`.hexdebug.client.PersonalMediaHud
+import gay.`object`.hexdebug.gui.splicing.SplicingTableScreen
+import miyucomics.hexcassettes.client.CassetteScreen
+import miyucomics.hexcassettes.network.MsgCassetteSyncRequestC2S
+import net.minecraft.client.KeyMapping
+import net.minecraft.client.Minecraft
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
+import net.neoforged.neoforge.client.event.ClientTickEvent
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent
+import net.neoforged.neoforge.common.NeoForge
+
+/**
+ * HexSpoon 的 NeoForge 客户端入口。
+ */
+object HexSpoonNeoForgeClientSetup {
+    private val PERSONAL_MEDIA_BAR = gay.`object`.hexdebug.HexDebug.id("personal_media_bar")
+
+    fun register(modBus: IEventBus) {
+        modBus.addListener(RegisterKeyMappingsEvent::class.java) { event ->
+            event.register(HexSpoonNeoForgeKeybinds.openCassettes)
+        }
+
+        modBus.addListener(RegisterMenuScreensEvent::class.java) { event ->
+            event.register(HexDebugRegistry.SPLICING_TABLE_MENU) { menu, inv, title ->
+                SplicingTableScreen(menu, inv, title)
+            }
+        }
+
+        modBus.addListener(RegisterGuiLayersEvent::class.java) { event ->
+            event.registerAboveAll(PERSONAL_MEDIA_BAR) { graphics, _ ->
+                PersonalMediaHud.render(graphics)
+            }
+        }
+
+        modBus.addListener(FMLClientSetupEvent::class.java) {
+            pub.pigeon.yggdyy.hexcreating.client.HexCreatingClientCompat.init()
+        }
+
+        val bus = NeoForge.EVENT_BUS
+        bus.addListener(ClientTickEvent.Post::class.java) {
+            val minecraft = Minecraft.getInstance()
+            while (HexSpoonNeoForgeKeybinds.openCassettes.consumeClick()) {
+                if (minecraft.screen == null) {
+                    minecraft.setScreen(CassetteScreen())
+                }
+            }
+        }
+        bus.addListener(ClientPlayerNetworkEvent.LoggingIn::class.java) {
+            HexSpoonNeoForgePacketHandler.sendToServer(MsgCassetteSyncRequestC2S())
+        }
+    }
+}

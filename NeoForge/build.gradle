@@ -1,0 +1,116 @@
+plugins {
+    id 'java'
+}
+
+ext.platform = 'neoforge'
+
+repositories {
+    mavenCentral()
+
+    maven { url = 'https://maven.shedaniel.me/' }
+    maven { url = 'https://modmaven.dev' }
+    maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://maven.theillusivec4.top/' }
+
+    flatDir {
+        dirs 'libs', rootProject.file('libs')
+    }
+}
+
+// 离线开发类路径：直接复用本机 NeoForge 26.1.2 实例的合并 jar 与 libraries。
+def homeDir = System.getProperty('user.home')
+def localPatchedJar = file(findProperty('neoForgeLocalPatchedJar')
+    ?: "$homeDir/instances/libraries/net/neoforged/minecraft-client-patched/26.1.2.85/minecraft-client-patched-26.1.2.85.jar")
+def localMcJar = localPatchedJar.exists() ? localPatchedJar : file(findProperty('neoForgeLocalMcJar')
+    ?: "$homeDir/instances/versions/26.1.2-NeoForge/26.1.2-NeoForge.jar")
+def localUniversalJar = file(findProperty('neoForgeLocalUniversalJar')
+    ?: "$homeDir/instances/libraries/net/neoforged/neoforge/26.1.2.85/neoforge-26.1.2.85-universal.jar")
+def localLibrariesDir = file(findProperty('neoForgeLocalLibraries')
+    ?: "$homeDir/instances/libraries")
+def localVersionJsonFile = file(findProperty('neoForgeLocalVersionJson')
+    ?: "$homeDir/instances/versions/26.1.2-NeoForge/26.1.2-NeoForge.json")
+
+def localLibraryJars = []
+if (localVersionJsonFile.exists()) {
+    def versionJson = new groovy.json.JsonSlurper().parse(localVersionJsonFile)
+    versionJson.libraries.each { lib ->
+        def artifact = lib.downloads?.artifact
+        if (artifact?.path) {
+            def jar = new File(localLibrariesDir, artifact.path)
+            if (jar.exists()) {
+                localLibraryJars << jar
+            }
+        }
+    }
+}
+
+configurations {
+    embed
+}
+
+dependencies {
+    compileOnly files(localMcJar, localUniversalJar)
+    compileOnly files(localLibraryJars)
+
+    compileOnly project(":Common")
+
+    compileOnly "org.jetbrains:annotations:$jetbrainsAnnotationsVersion"
+    compileOnly "com.demonwav.mcdev:annotations:1.0"
+    implementation "com.google.code.findbugs:jsr305:3.0.1"
+
+    compileOnly "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
+    def kffJar = file(findProperty('kotlinForForgeJar')
+        ?: "$homeDir/instances/versions/26.1.2-NeoForge/mods/kotlinforforge-6.5.0-all.jar")
+    if (kffJar.exists()) {
+        compileOnly files(kffJar)
+    }
+
+    // 依赖的 HexCasting（NeoForge）
+    compileOnly files(rootProject.file("libs/hexcasting-neoforge-$minecraftVersion-${hexcastingVersion}.jar"))
+
+    implementation "org.ejml:ejml-simple:$ejmlVersion"
+    implementation "org.ejml:ejml-core:$ejmlVersion"
+    implementation "org.ejml:ejml-ddense:$ejmlVersion"
+    embed "org.ejml:ejml-simple:$ejmlVersion"
+    embed "org.ejml:ejml-core:$ejmlVersion"
+    embed "org.ejml:ejml-ddense:$ejmlVersion"
+
+    compileOnly "mezz.jei:jei-${minecraftVersion}-common-api:$jeiVersion"
+    compileOnly "mezz.jei:jei-${minecraftVersion}-common:$jeiVersion"
+    compileOnly "mezz.jei:jei-${minecraftVersion}-neoforge:$jeiVersion"
+
+    implementation "me.shedaniel.cloth:cloth-config-neoforge:$clothConfigVersion"
+
+    compileOnly files(rootProject.file("libs/patchouli-neoforge-26.1-${patchouliVersion}.jar"))
+
+    // Create: Adapted（可选软依赖）
+    def createNeoForgeJar = file(findProperty('createNeoForgeJar')
+        ?: "$homeDir/instances/versions/26.1.2-NeoForge/mods/create-adapted-26.1.2-1.31-public-external-assets.jar")
+    if (createNeoForgeJar.exists()) {
+        compileOnly files(createNeoForgeJar)
+    }
+    compileOnly fileTree(dir: rootProject.file("libs/create-adapted-deps"), include: '*.jar')
+}
+
+tasks.named("compileJava", JavaCompile) {
+    source(project(":Common").sourceSets.main.allSource)
+}
+
+compileKotlin {
+    source(project(":Common").sourceSets.main.kotlin)
+}
+
+processResources {
+    from(project(":Common").sourceSets.main.resources)
+    inputs.property "version", project.version
+
+    filesMatching("META-INF/neoforge.mods.toml") {
+        expand "version": project.version
+    }
+}
+
+jar {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from { configurations.embed.collect { it.isDirectory() ? it : zipTree(it) } }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+}
