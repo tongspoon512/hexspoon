@@ -32,6 +32,9 @@
     ],
     "jei_mod_plugin": [
       "pub.pigeon.yggdyy.hexcreating.client.HexCreatingJeiPlugin"
+    ],
+    "modmenu": [
+      "dev.hexspoon.fabric.interop.ModMenuInterop"
     ]
   },
   "mixins": [
