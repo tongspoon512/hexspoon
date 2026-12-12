@@ -31,10 +31,8 @@ public abstract class MixinGridSoundInstance {
             .add(normalVector)
             .add(horizontalPlanarVector.scale(PAN_SCALE * 2 * (self.getMousePosX() - 0.5)))
             .add(verticalPlanarVector.scale(PAN_SCALE * 2 * (self.getMousePosY() - 0.5)));
-        var accessor = (GridSoundInstanceAccessor) (Object) self;
-        accessor.hexspoon$setX(newPos.x);
-        accessor.hexspoon$setY(newPos.y);
-        accessor.hexspoon$setZ(newPos.z);
+        var accessor = (HexSpoonPositionAccess) (Object) self;
+        accessor.hexspoon$setPosition(newPos.x, newPos.y, newPos.z);
         ci.cancel();
     }
 

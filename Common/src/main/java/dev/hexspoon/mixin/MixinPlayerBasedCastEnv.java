@@ -1,5 +1,6 @@
 package dev.hexspoon.mixin;
 
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment;
 import at.petrak.hexcasting.api.casting.eval.env.PlayerBasedCastEnv;
 import at.petrak.hexcasting.common.casting.actions.spells.domain.AreaField;
 import dev.hexspoon.HexSpoon;
@@ -29,9 +30,6 @@ public abstract class MixinPlayerBasedCastEnv {
     @Final
     protected ServerPlayer caster;
 
-    @Shadow
-    public abstract boolean isEnlightened();
-
     @Inject(method = "isVecInRangeEnvironment", at = @At("RETURN"), cancellable = true)
     private void hexspoon$domainExtendsRange(Vec3 vec, CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValue()) {
@@ -45,7 +43,8 @@ public abstract class MixinPlayerBasedCastEnv {
 
     @ModifyVariable(method = "extractMediaFromInventory", at = @At("HEAD"), index = 2, argsOnly = true)
     private boolean hexspoon$sawBlocksOvercast(boolean allowOvercast) {
-        if (!allowOvercast || !this.isEnlightened()) {
+        // isEnlightened 声明在父类 CastingEnvironment 上，Mixin 无法 @Shadow 继承方法，故直接转型调用
+        if (!allowOvercast || !((CastingEnvironment) (Object) this).isEnlightened()) {
             return allowOvercast;
         }
         var sawId = HexSpoon.id("slow_release_saw");

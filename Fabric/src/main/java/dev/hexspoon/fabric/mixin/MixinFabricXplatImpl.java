@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(FabricXplatImpl.class)
 public abstract class MixinFabricXplatImpl {
-    @Inject(method = "findDataHolder", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "findDataHolder(Lnet/minecraft/world/item/ItemStack;)Lat/petrak/hexcasting/api/addldata/ADIotaHolder;",
+        at = @At("HEAD"), cancellable = true)
     private void hexspoon$bookPages(ItemStack stack, CallbackInfoReturnable<ADIotaHolder> cir) {
         if (BookPages.of(stack) != null) {
             cir.setReturnValue(new CCItemIotaHolder.Static(stack, BookPages::of));
