@@ -38,6 +38,12 @@
     "hexspoon.mixins.json",
     "hexspoon.fabric.mixins.json"
   ],
+  "custom": {
+    "cardinal-components": [
+      "hexcassettes:cassettes",
+      "moreiotas:chat_prefix_holder"
+    ]
+  },
   "depends": {
     "minecraft": "=26.1.2",
     "java": ">=25",
