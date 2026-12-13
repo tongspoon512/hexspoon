@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.client.gui
+package dev.hexspoon.client.gui
 
 import at.petrak.hexcasting.api.HexAPI
 import at.petrak.hexcasting.api.casting.math.HexAngle

@@ -1,6 +1,6 @@
 package dev.hexspoon.fabric
 
-import at.petrak.hexcasting.common.items.ItemScryingLensAssembly
+import dev.hexspoon.items.ItemScryingLensAssembly
 import dev.hexspoon.HexSpoon
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier

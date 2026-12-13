@@ -1,8 +1,8 @@
 package dev.hexspoon.fabric
 
 import at.petrak.hexcasting.xplat.IXplatAbstractions
-import at.petrak.hexcasting.common.casting.actions.spells.LifeEffectField
-import at.petrak.hexcasting.common.casting.actions.spells.ThreeSunsAdriftField
+import dev.hexspoon.actions.spells.LifeEffectField
+import dev.hexspoon.actions.spells.ThreeSunsAdriftField
 import at.petrak.hexcasting.common.casting.actions.spells.domain.AreaField
 import at.petrak.hexcasting.common.casting.actions.spells.domain.InfinityVoidField
 import dev.hexspoon.HexSpoon

@@ -68,12 +68,12 @@ dependencies {
     // 依赖的 HexCasting（NeoForge）
     compileOnly files(rootProject.file("libs/hexcasting-neoforge-$minecraftVersion-${hexcastingVersion}.jar"))
 
-    implementation "org.ejml:ejml-simple:$ejmlVersion"
-    implementation "org.ejml:ejml-core:$ejmlVersion"
-    implementation "org.ejml:ejml-ddense:$ejmlVersion"
-    embed "org.ejml:ejml-simple:$ejmlVersion"
-    embed "org.ejml:ejml-core:$ejmlVersion"
-    embed "org.ejml:ejml-ddense:$ejmlVersion"
+    // ejml 由 HexCasting 的 jar 提供。若这里再 embed，两个模组会各自声明同一批 org.ejml.* 包，
+    // NeoForge 的模块解析会以 ResolutionException 拒绝启动（Modules hexspoon and hexcasting
+    // export package org.ejml.simple.ops to module ...）。
+    compileOnly "org.ejml:ejml-simple:$ejmlVersion"
+    compileOnly "org.ejml:ejml-core:$ejmlVersion"
+    compileOnly "org.ejml:ejml-ddense:$ejmlVersion"
 
     compileOnly "mezz.jei:jei-${minecraftVersion}-common-api:$jeiVersion"
     compileOnly "mezz.jei:jei-${minecraftVersion}-common:$jeiVersion"

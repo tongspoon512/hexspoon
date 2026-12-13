@@ -1,7 +1,7 @@
 package dev.hexspoon.client;
 
-import at.petrak.hexcasting.common.msgs.MsgPullClipboardS2C;
-import at.petrak.hexcasting.common.msgs.MsgPushClipboardC2S;
+import dev.hexspoon.network.MsgPullClipboardS2C;
+import dev.hexspoon.network.MsgPushClipboardC2S;
 import at.petrak.hexcasting.xplat.IClientXplatAbstractions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

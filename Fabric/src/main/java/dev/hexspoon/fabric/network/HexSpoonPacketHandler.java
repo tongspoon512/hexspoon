@@ -1,8 +1,8 @@
 package dev.hexspoon.fabric.network;
 
 import at.petrak.hexcasting.common.msgs.IMessage;
-import at.petrak.hexcasting.common.msgs.MsgPullClipboardS2C;
-import at.petrak.hexcasting.common.msgs.MsgPushClipboardC2S;
+import dev.hexspoon.network.MsgPullClipboardS2C;
+import dev.hexspoon.network.MsgPushClipboardC2S;
 import gay.object.hexdebug.networking.MsgSplicingTableActionC2S;
 import gay.object.hexdebug.networking.MsgSplicingTableDrawPatternC2S;
 import gay.object.hexdebug.networking.MsgSplicingTableGetDataC2S;

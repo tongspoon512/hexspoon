@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.client.gui
+package dev.hexspoon.client.gui
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject

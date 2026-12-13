@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.common.items;
+package dev.hexspoon.items;
 
 import dev.hexspoon.client.HexSpoonClientHooks;
 import net.minecraft.ChatFormatting;

@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.common.casting.actions.spells
+package dev.hexspoon.actions.spells
 
 import at.petrak.hexcasting.api.casting.ParticleSpray
 import at.petrak.hexcasting.api.casting.RenderedSpell

@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.common.casting.actions.environment
+package dev.hexspoon.actions.environment
 
 import at.petrak.hexcasting.api.casting.asActionResult
 import at.petrak.hexcasting.api.casting.castables.ConstMediaAction

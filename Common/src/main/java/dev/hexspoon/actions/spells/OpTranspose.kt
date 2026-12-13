@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.common.casting.actions.spells
+package dev.hexspoon.actions.spells
 
 import at.petrak.hexcasting.api.casting.ParticleSpray
 import at.petrak.hexcasting.api.casting.RenderedSpell
@@ -6,7 +6,7 @@ import at.petrak.hexcasting.api.casting.area.AreaKind
 import at.petrak.hexcasting.api.casting.area.AreaShape
 import at.petrak.hexcasting.api.casting.castables.SpellAction
 import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
-import at.petrak.hexcasting.api.casting.getArea
+import dev.hexspoon.api.casting.getArea
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadLocation
 import at.petrak.hexcasting.api.misc.MediaConstants

@@ -1,5 +1,4 @@
-package at.petrak.hexcasting.api.casting
-
+package dev.hexspoon.api.casting
 import at.petrak.hexcasting.api.casting.area.AreaIota
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota

@@ -10,10 +10,10 @@ import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
 import at.petrak.hexcasting.api.mod.HexConfig
 import dev.hexspoon.api.HexSpoonConfig
-import at.petrak.hexcasting.client.gui.PatternAliases
-import at.petrak.hexcasting.client.gui.PatternEntry
-import at.petrak.hexcasting.client.gui.PatternDocs
-import at.petrak.hexcasting.client.gui.PatternKeyboard
+import dev.hexspoon.client.gui.PatternAliases
+import dev.hexspoon.client.gui.PatternEntry
+import dev.hexspoon.client.gui.PatternDocs
+import dev.hexspoon.client.gui.PatternKeyboard
 import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.api.utils.asTranslatedComponent
 import at.petrak.hexcasting.client.ClientTickCounter

@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.client.gui
+package dev.hexspoon.client.gui
 
 import dev.hexspoon.api.HexSpoonConfig
 import net.minecraft.client.gui.GuiGraphicsExtractor

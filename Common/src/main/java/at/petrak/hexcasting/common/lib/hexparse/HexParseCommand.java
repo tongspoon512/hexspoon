@@ -3,7 +3,7 @@ package at.petrak.hexcasting.common.lib.hexparse;
 import at.petrak.hexcasting.api.addldata.ADIotaHolder;
 import at.petrak.hexcasting.api.casting.iota.Iota;
 import at.petrak.hexcasting.api.casting.iota.IotaType;
-import at.petrak.hexcasting.common.msgs.MsgPullClipboardS2C;
+import dev.hexspoon.network.MsgPullClipboardS2C;
 import at.petrak.hexcasting.xplat.IXplatAbstractions;
 import dev.hexspoon.api.HexSpoonNetworking;
 import com.mojang.brigadier.CommandDispatcher;

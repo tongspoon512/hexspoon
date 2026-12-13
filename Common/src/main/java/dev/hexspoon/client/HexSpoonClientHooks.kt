@@ -1,6 +1,6 @@
 package dev.hexspoon.client
 
-import at.petrak.hexcasting.client.gui.GridSpacingScreen
+import dev.hexspoon.client.gui.GridSpacingScreen
 import net.minecraft.client.Minecraft
 
 /**

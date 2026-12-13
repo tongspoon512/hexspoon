@@ -1,4 +1,4 @@
-package at.petrak.hexcasting.common.casting.actions.spells
+package dev.hexspoon.actions.spells
 
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.animal.allay.Allay

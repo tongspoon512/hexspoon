@@ -1,7 +1,7 @@
 package dev.hexspoon.neoforge
 
-import at.petrak.hexcasting.common.casting.actions.spells.LifeEffectField
-import at.petrak.hexcasting.common.casting.actions.spells.ThreeSunsAdriftField
+import dev.hexspoon.actions.spells.LifeEffectField
+import dev.hexspoon.actions.spells.ThreeSunsAdriftField
 import at.petrak.hexcasting.common.casting.actions.spells.domain.AreaField
 import at.petrak.hexcasting.common.casting.actions.spells.domain.InfinityVoidField
 import at.petrak.hexcasting.common.lib.HexRegistries

@@ -1,5 +1,6 @@
-package at.petrak.hexcasting.common.msgs;
+package dev.hexspoon.network;
 
+import at.petrak.hexcasting.common.msgs.IMessage;
 import dev.hexspoon.client.HexSpoonClipboardHandler;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.FriendlyByteBuf;
