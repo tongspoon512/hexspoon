@@ -22,4 +22,21 @@ public final class HexCreatingClientCompat {
         HexCreatingPonder.register();
         HexCreatingClientRegistration.registerScryingLens();
     }
+
+    /**
+     * 流体贴图必须在 RegisterFluidModelsEvent 里注册，否则媒质/灵魂液会渲染成缺失贴图。
+     */
+    public static void registerFluidModels(net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) {
+        if (!HexCreatingCompat.isCreateLoaded()) {
+            return;
+        }
+        HexCreatingClientRegistration.registerFluidModels(event);
+    }
+
+    public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        if (!HexCreatingCompat.isCreateLoaded()) {
+            return;
+        }
+        HexCreatingClientRegistration.registerRenderers(event);
+    }
 }

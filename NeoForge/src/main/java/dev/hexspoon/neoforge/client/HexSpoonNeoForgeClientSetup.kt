@@ -12,6 +12,8 @@ import net.neoforged.bus.api.IEventBus
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
+import net.neoforged.neoforge.client.event.EntityRenderersEvent
+import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent
@@ -42,6 +44,15 @@ object HexSpoonNeoForgeClientSetup {
 
         modBus.addListener(FMLClientSetupEvent::class.java) {
             pub.pigeon.yggdyy.hexcreating.client.HexCreatingClientCompat.init()
+        }
+
+        // 流体贴图与方块实体渲染器是事件驱动的，必须在 mod bus 上单独挂监听；
+        // 只放在 FMLClientSetupEvent 里会导致媒质/灵魂液渲染成缺失贴图。
+        modBus.addListener(RegisterFluidModelsEvent::class.java) { event ->
+            pub.pigeon.yggdyy.hexcreating.client.HexCreatingClientCompat.registerFluidModels(event)
+        }
+        modBus.addListener(EntityRenderersEvent.RegisterRenderers::class.java) { event ->
+            pub.pigeon.yggdyy.hexcreating.client.HexCreatingClientCompat.registerRenderers(event)
         }
 
         val bus = NeoForge.EVENT_BUS
