@@ -1,0 +1,831 @@
+========================================================================
+HexSpoon 代码审查报告（阶段性）
+========================================================================
+仓库：tongspoon512/hexspoon
+本地路径：/root/workspace/hexspoon
+审查基线：main @ 2b0779f（gradle.properties: modVersion=0.1.4）
+审查日期：2026-12-17
+审查方式：多个只读子 agent 按模块遍历 + 主 agent 复核构建/资源与汇总去重
+说明：只读审查，未修改、新增或删除任何项目文件；未运行 gradle/构建/游戏。
+
+重要限制（请先读）：
+1. 子 agent 是分模块并行审查的，部分模块多次因传输错误重试；收到“暂停”指令
+   后已全部停止。已覆盖：MoreIotas、HexDebug、客户端/网络/HexParse/平台接线、
+   HexCassettes、HexCreating 核心方块/分析引擎、HexCreating 集成与客户端、
+   HexSpoon 自有动作与道具（部分）、领域系统、构建配置与资源（抽查）。
+   各模块覆盖深度不同，详见文末“覆盖与缺口”。
+2. 仓库 libs/ 下的 9 个依赖 jar 是相对软链接，指向 ../../HexMod，需要按 README
+   先准备并构建并列的 HexMod 仓库。当前环境没有这些 jar，无法编译或运行验证。
+   因此涉及 HexCasting/Create API 内部语义的结论只能静态推断，文中已标注。
+3. 严重级别：
+   高  = 可直接崩溃/OOM/绕过关键限制/核心功能失效或数据损坏
+   中  = 特定条件下功能错误、状态不同步、存档异常或明显性能风险
+   低  = 边界情况、一致性、可维护性问题
+4. 去重后共 94 项：高 20、中 51、低 23；另列约 25 条优化点。
+   编号规则：M=MoreIotas，D=HexDebug，C=客户端/网络/HexParse，
+   K=HexCassettes，E=HexCreating 核心，I=HexCreating 集成，
+   A=HexSpoon 自有动作/道具，R=领域系统，B=构建/资源。
+
+------------------------------------------------------------------------
+一、最优先修复清单（建议先处理）
+------------------------------------------------------------------------
+1. 内存/崩溃类：M-01 矩阵反序列化先分配后校验 OOM；M-02 字符串 repeat OOM；
+   M-03 字符串当正则（ReDoS/异常）；C-03 /hexParse 矩阵 OOM；K-01 入队越界；
+   A-01 缓释锯 Mixin 参数槽位可疑，可能导致注入失败。
+2. 权限与数据破坏：C-02 /hexParse 无权限校验；C-01 剪贴板回包走错网络栈；
+   C-05 字符串绕过长度配置；M-20 NeoForge 聊天前缀死亡丢失；K-06 末地返回丢队列。
+3. 玩法/平衡破坏：M-09 空前缀取消全部聊天；D-01 选区扩展方向错误；
+   D-02 剪接台编辑完全不扣媒质；D-03 延迟施法任务键/泄漏/重生问题；
+   R-01 可接管他人领域；R-02/R-03 无量空处永久 NoAI；A-02 成长法术 20 倍。
+4. 功能整体失效：I-01 注液器“剥离意识”Mixin 未注册；C-01 剪贴板导入失效；
+   D-02 剪接台媒质槽无作用；E-02 分析引擎集群扫描截断。
+
+------------------------------------------------------------------------
+二、MoreIotas（ram/talia/moreiotas，56 个文件）
+------------------------------------------------------------------------
+
+[M-01] 高 — MatrixIota 反序列化先按 NBT 分配矩阵，畸形数据可 OOM
+位置：Common/src/main/java/ram/talia/moreiotas/api/casting/iota/MatrixIota.kt:60-66,
+      106-129, 21-27, 80-101
+证据：deserialise 读取 rows/cols 后只检查 <= 0，随后直接 SimpleMatrix(rows, cols)；
+      maxMatrixSize 只在构造器里检查，display() 的解析绕过构造器；缺失元素被静默补 0。
+影响：恶意/损坏的 NBT 可让服务端或客户端（悬停 tooltip）分配巨额内存；数据失真。
+建议：分配前校验 rows/cols 与配置上限和元素总数；严格检查行列长度；display 复用
+      同一安全解析路径；超限抛 mishap/返回 unknown，而不是先分配。
+
+[M-02] 高 — 字符串乘法在长度检查前 repeat，可打出 GB 级内存
+位置：Common/src/main/java/ram/talia/moreiotas/common/casting/arithmetic/operator/string/StringOperators.kt:29-40, 43-52
+证据：num 只校验非负取整，直接 str.repeat(num)；maxStringLength 要等到 asActionResult
+      里的 StringIota.make 才检查。
+建议：repeat 前检查 num > maxStringLength / str.length（空串单判），否则抛 mishap；
+      可同时给 toRepeatCount 设上限。
+
+[M-03] 高 — 字符串删除/替换把玩家输入当正则
+位置：StringOperators.kt:109, 139
+证据：removeFrom.replaceFirst(x.string, "") 与 replaceIn.replaceFirst(x.string, replaceWith)
+      在 Kotlin 中优先解析为 Java 成员 replaceFirst(regex, replacement)。
+影响："." 删除任意首个字符；"[" 抛 PatternSyntaxException；替换串 $1/反斜杠
+      抛异常；可构造灾难性回溯正则阻塞服务端。
+建议：改用 indexOf + substring 实现字面量语义，或调用 Kotlin 的字面量扩展；
+      不要走 $ 分组替换语法。
+
+[M-04] 高 — OpGetEntitiesByDyn 半径/结果数量无上限
+位置：Common/src/main/java/ram/talia/moreiotas/common/casting/actions/types/OpGetEntitiesByDyn.kt:22-33
+证据：radius 只要求正数，仅对中心 assertVecInRange；AABB 为 ±radius；无结果上限，
+      最后 sortedBy 全量排序。
+影响：超大半径可扫描所有已加载实体、绕过施法距离；巨大列表与排序可卡死服务端。
+建议：半径 clamp 到施法距离/配置上限；限制结果数量；必要时先 intersect 施法范围。
+
+[M-05] 中 — 矩阵除法对非方阵/奇异矩阵直接 invert()，抛未处理异常
+位置：Common/src/main/java/ram/talia/moreiotas/common/casting/arithmetic/operator/matrix/MatrixOperators.kt:68-87
+证据：arg0.scalar 分支不检查 ag1 是否方阵；两条分支都未处理奇异矩阵，EJML 抛
+      MatrixDimensionException/SingularMatrixException，不是 mishap。
+建议：invert 前校验方阵；捕获奇异异常转 MishapInvalidIota；或明确统一用伪逆。
+
+[M-06] 中 — 0 维矩阵可创建但永远无法反序列化
+位置：MatrixIota.kt:19-27, 113-117；OpMakeMatrix.kt:27-28；OpSplitMatrix.kt:18-24；
+      OpIdentityMatrix.kt:15-17；OpZeroMatrix.kt:15-18
+证据：构造器允许 0 维，空列表/identity 0/zero 0 会生成 0 维矩阵；deserialize 明确
+      要求 rows>0 && cols>0。存档后重载抛异常或变 unknown。
+建议：统一不变量（建议只允许正维度，拆分到端点报 mishap）；确认 EJML 对 0 维行为。
+
+[M-07] 中 — OpMakeMatrix 对混合列表非法元素静默填 0
+位置：OpMakeMatrix.kt:44-65
+证据：内层 when 只有 DoubleIota/Vec3Iota/ListIota，没有 else；矩阵预初始化为 0。
+      如 [1, "hello"] 不报错而得到 [1, 0]。
+建议：增加 else 抛 MishapInvalidIota，或先整体校验类型。
+
+[M-08] 中 — 读取实体相关动作缺少距离校验
+位置：OpGetHeldItem.kt:21-36；OpTypeEntity.kt:15-16；
+      arithmetic/operator/type/OperatorExtractItem.kt:40-48
+证据：直接 args.getEntity(...) 后读取物品/类型，无 env.assertEntityInRange；
+      同仓库 OpNameGet/OpNameSet 有校验。实体 iota 可存 UUID。
+建议：取得实体后统一 assertEntityInRange(entity, argc)；OpGetHeldItem 补 argc。
+
+[M-09] 中 — 空聊天前缀会取消该玩家全部聊天
+位置：Fabric/.../moreiotas/fabric/eventhandlers/ChatEventHandler.kt:24-40；
+      NeoForge/.../moreiotas/neoforge/NeoForgeMoreIotasXplat.kt:22-39；
+      Common/.../strings/OpSetChatPrefix.kt:13-16
+证据：空前缀存为 ""，处理器前缀非 null 时判断 !text.startsWith("") 恒为 false，
+      消息被取消/标记 canceled。重启后仍持久化。
+建议：把空串视为 null（清空前缀），或拒绝空串。
+
+[M-10] 中 — 启用前缀的玩家普通聊天不更新“我的上一条消息”
+位置：同上两处聊天处理器
+证据：prefix != null 且消息不匹配时只更新全局 lastMessage，不更新 lastMessages[uuid]。
+      之后 OpChatString(false) 读到的是旧消息。
+建议：任何消息都更新 lastMessages[uuid]；匹配前缀时再按约定更新截断内容。
+
+[M-11] 中 — OpSetBlockString 未校验告示牌/可写书长度与页数
+位置：OpSetBlockString.kt:51-73, 85-93
+证据：行长度、页数均未限制；默认 maxStringLength=1728，告示牌只取前 4 行但不截断
+      每行；讲台直接包装任意长度 WritableBookContent。
+建议：按当前版本 SignText/WritableBookContent 上限校验或截断，超限抛 mishap，不要静默丢弃。
+
+[M-12] 中 — 矩阵指数循环次数无上限，可触发上千次 O(n^3)
+位置：MatrixExponentials.java:29-54；MatrixOperators.kt:100-107
+证据：j = 1 + floor(log2(elementMaxAbs))，元素到 1e308 时 j≈1024，循环 F=F.mult(F)；
+      维度可配到 1024（默认 144）；Infinity 还会让 j 计算错误。
+建议：拒绝非有限值；限制输入绝对值/维度；对大矩阵/大指数设预算或直接 mishap。
+
+[M-13] 中 — 物品数量不限制，生成非法 ItemStack
+位置：arithmetic/operator/item/OperatorMakeItem.kt:23-32；
+      api/casting/iota/ItemStackIota.kt:89-93
+证据：count 只要求非负取整，直接 ItemStack(item, count)/copyWithCount，
+      未按 maxStackSize 校验；旧格式反序列化同样不限。
+建议：按 maxStackSize 校验/clamp/抛 mishap；统一旧格式读取。
+
+[M-14] 中 — 旋转矩阵不归一化旋转轴
+位置：actions/matrices/OpRotationMatrix.kt:23-35
+证据：直接用 axis.x/y/z 套罗德里格斯公式；轴 (2,0,0) 时结果不是正交旋转矩阵。
+建议：归一化轴；零向量抛 mishap 或返回单位阵；或明确报错要求单位向量。
+
+[M-15] 低 — 聊天缓存永不清理，Fabric 侧非线程安全
+位置：Fabric/.../ChatEventHandler.kt:15-16, 29-30, 39；
+      NeoForge/.../NeoForgeMoreIotasXplat.kt:17-20, 28-29
+证据：lastMessages/lastMessage 是静态字段，玩家退出/服务器停止/换世界不清理；
+      Fabric 用 mutableMapOf，NeoForge 用 ConcurrentHashMap，两侧不一致。
+建议：服务器停止/玩家退出清理；状态改为每服务器实例持有；统一线程安全实现。
+
+[M-16] 低 — 非玩家施法者读取“自己的聊天”会回落到全服消息
+位置：actions/strings/OpChatString.kt:16-18
+证据：lastMessage(if (allChat) null else env.castingEntity as? Player)，
+      非玩家时传 null，而 null 约定表示全局。
+建议：区分全服查询与指定玩家查询；玩家为空且非全服时返回 null/空串。
+
+[M-17] 低 — 字符串索引未做整数校验
+位置：StringOperators.kt:58-62
+证据：index 直接 double.roundToInt()；1.49→1、NaN→0、1e20 饱和到 MAX_VALUE。
+建议：复用容差校验/nextPositiveInt，明确负下标与 NaN 行为。
+
+[M-18] 低 — 标量^矩阵对非正基数产生 NaN/Inf
+位置：MatrixOperators.kt:100-107
+证据：ln(base)，base=0 得 -Inf，base<0 得 NaN，直接进入矩阵指数。
+建议：base<=0 抛 mishap，或明确约定。
+
+[M-19] 低 — MatrixIota 暴露可变 SimpleMatrix
+位置：MatrixIota.kt:19；api/OperatorUtils.kt:113-118,124-131；
+      common casting/arithmetic/operator/OperatorUtils.kt:21-24；MatrixOperators.kt:130-146
+证据：公开 simpleMatrix；intMatrixPower(matrix,1) 直接返回同一对象，结果与输入共享。
+建议：字段私有；对外只读/防御性拷贝；至少幂为 1 时复制。
+
+[M-20] 中 — NeoForge 聊天前缀附件未 copyOnDeath，死亡后丢失
+位置：NeoForge/src/main/java/dev/hexspoon/neoforge/attachment/HexSpoonAttachments.kt:44-45；
+      对照 Fabric/.../moreiotas/fabric/cc/MoreIotasCardinalComponents.kt:12；
+      NeoForge/.../HexSpoonNeoForgeInitializer.kt:237-242
+证据：Fabric 组件用 ALWAYS_COPY；NeoForge builder 无 copyOnDeath，Clone 事件也只复制卡带。
+建议：加 .copyOnDeath() 或在 Clone 中复制 ChatPrefixData。
+
+MoreIotas 优化点：
+1. MatrixIota tooltip 每元素 String.format + Component，大矩阵悬停时对象爆炸；建议
+   StringBuilder、Locale.ROOT、限制显示行列数（MatrixIota.kt:80-101）。
+2. 矩阵 NBT 每元素一个 DoubleTag；改用 DoubleArrayTag，保留旧格式读取（MatrixIota.kt:35-51,119-129）。
+3. MatrixExponentials 链式操作临时矩阵多；可复用缓冲区（注意别名与数值误差）。
+4. OpInverseMatrix 对方阵用 invert/回退伪逆，比全走 SVD 快且精度好，但需保持奇异语义。
+5. 字符串 UNIQUE 的 builder.contains 为 O(n^2)，可改 BooleanArray(65536)（注意代理对与语义）。
+6. OpCaseString 用 map/joinToString 为每个字符创建字符串；改 StringBuilder 并保留 ß→SS 语义。
+7. OpGetInventoryContents 大容器逐槽复制/创建 iota，可优化，注意保持空槽索引语义。
+8. OperatorMakeItem 的 copyWithCount + createFiltered 双重复制，可减少一次。
+
+------------------------------------------------------------------------
+三、HexDebug / 剪接台 / 个人媒质 / 延迟施法（Fabric 与 NeoForge 基本同源码）
+------------------------------------------------------------------------
+
+[D-01] 高 — Selection.Range 扩展选区方向错误
+位置：Fabric 与 NeoForge 的 splicing/Selection.kt:47；
+      SplicingTableAction.kt:96-116；SplicingTableData.kt:93
+证据：expandBy(extra) 固定 of(from, to+extra)，不按方向；[1,3] 向左扩会变 [1,2]。
+      反向选区同理。makeToVisible 也使用原始 to。
+建议：按方向扩展或规范化 start/end + anchor；补充双向测试。
+
+[D-02] 高 — 剪接台所有编辑动作不扣媒质，MEDIA_SLOT 形同虚设
+位置：SplicingTableAction.kt:158-166, 332-336；
+      SplicingTableBlockEntity.kt:174-179, 356-357；SplicingTableMenu.kt:68
+证据：consumesMedia 字段只赋值从不读取；runAction/drawPattern 不读媒体槽；媒体槽从未被提取。
+建议：服务端按 consumesMedia 用 MediaHelper/ADMediaHolder 模拟+实际扣费并 sync；
+      明确各动作消耗与创造模式豁免。
+
+[D-03] 高 — OpScheduleCall 用玩家实例作键 + WeakHashMap 强引用，重生丢任务并泄漏
+位置：Common/.../hexdebug/actions/OpScheduleCall.kt:54, 98, 128, 157-158, 192-196；
+      Fabric/.../HexSpoonFabricInitializer.kt:95-98,108-111；
+      NeoForge/.../HexSpoonNeoForgeInitializer.kt:232-242
+证据：TaskPool 保存 key 强引用，使 WeakHashMap 键永不回收；pickKeyFrom 返回 env.caster
+      （CircleCastEnv 为 impetus）；重生后新 ServerPlayer 实例没有迁移/取消旧任务；
+      forgetPlayer 只按 key === player 清理。
+建议：移除 TaskPool.key；空池主动移除；用 UUID 作键或重生时迁移任务；
+      重生/换维度事件也处理。
+
+[D-04] 中 — NeoForge 死亡清空个人媒质缓存；NeoForge /reload 不清缓存
+位置：NeoForge/.../HexSpoonNeoForgeInitializer.kt:243-247；
+      Fabric/.../HexSpoonFabricInitializer.kt:95-100；
+      Common/.../media/PersonalManaHolder.kt:64-71,96-102；两初始化器缓存清理处
+证据：NeoForge LivingDeathEvent 调 forget() 删除 CACHED_MEDIA 等；Fabric 只在断线清理。
+      重生 tryContinue 依赖缓存恢复。另 Fabric 在 SERVER_STARTED/END_DATA_PACK_RELOAD 清缓存，
+      NeoForge 只在 ServerStopping 清。
+建议：统一生命周期；NeoForge 去掉死亡清理或在两边明确重置；补数据包重载清理。
+
+[D-05] 中 — clampView 未同步 data.selection，越界选区可让服务端抛异常
+位置：SplicingTableBlockEntity.kt:174-191, 220-227, 257-269
+证据：getData(player) 先捕获选区，再 clampView(list) 中 setSelection(null) 只改 BE 字段，
+      data.selection 仍旧；后续 subList 等越界。
+建议：先 clampView 再构造 data，或同步 selection；转换器按当前列表校验范围。
+
+[D-06] 中 — clearContent 把 NonNullList 清成 0 长度，getContainerSize 仍返回 4
+位置：SplicingTableBlockEntity.kt:274-278, 295-297
+证据：stacks.clear() 后 size=0，但容器仍报告 4；之后 getItem/setItem 越界。
+建议：逐槽置 EMPTY，或让 size 随列表。
+
+[D-07] 中 — 更换列表/剪贴板物品时撤销栈处理不完整
+位置：SplicingTableBlockEntity.kt:149-170, 284-293；UndoStack.kt:20-34
+证据：只在槽位为空时清撤销栈；A→B 后撤销会把 A 的数据写进 B；剪贴板清空时 index 用
+      min(index,lastIndex)，删除条目在当前 index 前时指错历史。
+建议：holder 身份变化就清空/重建；按 Entry 定位 index 或重置。
+
+[D-08] 中 — 撤销/重做忽略写入失败，恢复后还按旧列表 clamp
+位置：UndoStack.kt:18,48-52；SplicingTableBlockEntity.kt:213-217；SplicingTableData.kt:116-125
+证据：applyTo 忽略布尔返回值仍推进 index；applyTo 只写槽位不更新 data.list；
+      postRunAction 用旧列表 clamp，可能清掉刚恢复的选区。
+建议：只有写入成功才推进 index；同步更新列表/selection。
+
+[D-09] 中 — OpGetPersonalMedia 不遵守池启用/启明条件，读取口径不同
+位置：Common/.../actions/OpGetPersonalMedia.kt:16-19；PersonalManaHolder.kt:32-41,105-117
+证据：直接 getAttributeValue，不检查 personalMediaPool/afterEnlightened；实际池用
+      getAttributeBaseValue；有 modifier 时报告值与可消耗值不同。
+建议：按 enablesManaForPlayer 判断，返回 0 或经 getMedia()/getMaxMedia() 的口径。
+
+[D-10] 中 — SilencedCastingEnv 只包装 PlayerBasedCastEnv
+位置：Common/.../ext/SilencedCastingEnv.kt:33-37；OpScheduleCall.kt:157-158
+证据：非 PlayerBasedCastEnv 直接返回原 env；CircleCastEnv/DomainCastEnv/
+      AnalyticalEngineCastEnv 都受影响，延迟施法不静默。
+建议：实现通用代理包装，或对不支持的环境拒绝并明确文档；配置项保持一致。
+
+[D-11] 低 — 服务端信任客户端：staff/菜单有效性/NBT 校验缺失
+位置：SplicingTableBlockEntity.kt:220-228；HexDebugMessages.kt:111-115,137-141,133
+证据：drawPattern 不校验 staff 槽；C2S handler 不检查 stillValid/距离；
+      DrawPatternC2S.deserialize 的 buf.readNbt()!! 空 NBT 会 NPE。
+建议：服务端检查目标/权限/距离；readNbt 判空并限制大小。
+
+HexDebug 优化点：
+1. SplicingTableScreen 每帧重新解析 NBT（getDisplayWithMaxWidth/getColor），有 staff 时
+   每帧 400 次 blit（SplicingTableScreen.kt:436-439,148-151,657-680）。建议缓存显示结果、
+   合并网格绘制。
+2. 每次动作和槽位变化都整体同步整个列表，无上限/分片风险（BlockEntity:74-86；
+   HexDebugMessages.kt:148-166；SplicingTableMenu.kt:104-108）。建议增量/可见窗口同步、
+   限制大小。
+
+HexDebug 存疑：
+- OpScheduleCall.myImage 为全局单例可变字段，存在重入/并发风险（OpScheduleCall.kt:100-112,127）。
+- 去延迟法术错误输出可能被 printMessage 覆写吞掉（SilencedCastingEnv.kt:23-29）；
+  需拿 HexCasting 0.11.4 源码确认 super.sendMishapMsgToPlayer 的调用链。
+
+------------------------------------------------------------------------
+四、客户端 / 网络 / HexParse / 平台接线
+------------------------------------------------------------------------
+
+[C-01] 高 — 剪贴板回包走了 HexCasting 的网络栈，永远到不了服务端
+位置：Common/src/main/java/dev/hexspoon/client/HexSpoonClipboardHandler.java:53
+证据：回程用 IClientXplatAbstractions.INSTANCE.sendPacketToServer(new MsgPushClipboardC2S(...))；
+      HexCasting 的 FabricPacketHandler / NeoForgePacketHandler 只认识自己的包 id，
+      HexSpoon 的包只注册在 HexSpoonPacketHandler / hexspoon:main 通道。
+影响：/hexParse clipboard 客户端读取后回传失败（Fabric 抛未注册 id，NeoForge 丢弃）。
+建议：改用 HexSpoonNetworking.sendToServer 或各加载器自己的发送器。
+
+[C-02] 高 — /hexParse 无任何权限检查
+位置：Common/.../hexparse/HexParseCommand.java:35-57,147-162；
+      注册：Fabric/.../HexSpoonFabricInitializer.kt:64-66；
+      NeoForge/.../HexSpoonNeoForgeInitializer.kt:84-86
+证据：命令树无 requires，也没有配置开关；任何玩家都能写任意代码（剪贴板最长 32000
+      字节）或 share 全服广播。
+建议：非单人环境要求 OP（hasPermission(2)）；至少限制写/分享子命令并加配置开关。
+
+[C-03] 高 — /hexParse mat_ 解析先分配矩阵再校验，可 OOM
+位置：Common/.../hexparse/IotaCode.kt:327-342
+证据：matrixFromCode 先 SimpleMatrix(rows, cols)，之后才由 MatrixIota 构造器检查上限；
+      如 mat_100000_100000 只十几个字符。parseNodes 用 catch (Throwable)，会吞 OOM。
+建议：分配前校验 rows/cols 在 1..maxMatrixSize 且 rows*cols 有上限；不要捕获 Throwable 吞 OOM。
+      （与 M-01 是同一类问题的两个入口）
+
+[C-04] 中 — displayMinimal 使用默认 Locale，小数点可能变逗号
+位置：IotaCode.kt:458-472
+证据：String.format("%.4f", raw) 未指定 Locale；splitCode 把逗号当分隔符。
+建议：所有代码格式用 Locale.ROOT；考虑可完整往返的数值表示。
+
+[C-05] 中 — str_ 和字符串字面量绕过 maxStringLength
+位置：IotaCode.kt:285-291
+证据：两条路径用 StringIota.makeUnchecked，不经过 make 的长度检查。
+建议：解析时用 StringIota.make 或显式比较配置；客户端回包长度服务端再校验。
+
+[C-06] 中 — 不支持的 iota 类型导出时静默改成 garbage
+位置：IotaCode.kt:356-405
+证据：导出 when 未覆盖 moreiotas:item_stack、hexspoon:area 等，else -> "garbage"。
+影响：含物品栈/领域 iota 的书或焦点 read→导入后数据丢失。
+建议：补编码/解析，或 read 时明确报不支持，避免假装无损。
+
+[C-07] 中 — 客户端剪贴板可被服务端“无动作”拉取，隐私边界不足
+位置：HexSpoonClipboardHandler.java:22-55；HexParseCommand.java:188-200
+证据：收到 MsgPullClipboardS2C 直接读系统剪贴板并回传，无玩家确认/频率限制；
+      服务端命令也不检查是否有可写目标。
+建议：首次读取前客户端确认或配置按服务器记忆；单人/本地服务器可自动允许；
+      服务端先确认目标再发包；限制频率与长度。
+      （本条修复 C-01 后风险才会完全暴露）
+
+[C-08] 中 — PatternAliases 读取失败仍标记 loaded，随后保存覆盖全部别名
+位置：Common/.../client/gui/PatternAliases.kt:20-34,41-59
+证据：ensureLoaded 先 loaded=true，再用 runCatching 吞掉 I/O/JSON 错误；内存 aliases 为空，
+      用户修改任意别名后 save 写出的 JSON 只剩新项。
+建议：成功读取后才置 true；失败时拒绝覆盖或备份；原子写入并记录异常。
+
+[C-09] 低 — 畸形数字静默变成 NaN，导出后不可回读
+位置：IotaCode.kt:65,209-211
+证据：NUMBER 正则接受 1-2、1.2.3、--1；toDoubleOrNull() ?: Double.NaN；NaN 导出后又无法导入。
+建议：只有解析成功才创建 DoubleIota；否则报错；对 NaN/Inf 定义可往返表示。
+
+[C-10] 低 — 施法界面环境音的垂直位置误用 pMouseX
+位置：Common/.../client/gui/HexSpoonSpellcastingScreen.kt:875-876
+证据：ambianceSoundInstance?.mousePosY = pMouseX / width（应为 pMouseY / height）。
+建议：修正为 pMouseY / height。
+
+客户端/网络优化点：
+1. PatternDocs 的 docs/locks/langKeys 一次生成后永不失效，资源/语言重载后仍是旧内容
+   （PatternDocs.kt:26-57,68-96）。
+2. PatternKeyboard.search 每次按键全量遍历/排序/反射查询锁定状态
+   （PatternKeyboard.kt:177-199；PatternDocs.kt:104-115），建议缓存、输入节流。
+3. PatternKeyboard.angleIndex 用 putIfAbsent 保留先注册者，而 HexCasting 是后者覆盖；
+   第三方面板重复签名时可能选错动作（PatternKeyboard.kt:143-149）。
+4. BookPages.of 每次 findDataHolder 都遍历所有页面构造 StringIota 列表并序列化 NBT，
+   可缓存（BookPages.kt:15-28）。
+5. GridSpacingScreen.init() 每次窗口重建都从配置重置 spacing 并清 dirty，可能丢未提交值
+   （GridSpacingScreen.kt:16,33-40）。
+6. NeoForge 没有配置界面入口；Fabric 有 ModMenu/AutoConfig，建议对齐。
+7. parseNodes 对每个未知符号都 sendSystemMessage，剪贴板大量非法 token 会聊天刷屏；
+   建议限条数并汇总（IotaCode.kt:160-195,510-512）。
+8. HexSpoonNetworking.sendToServer 没有任何调用方，平台未初始化时静默 no-op；
+   建议接入实际发送路径或至少记录错误（HexSpoonNetworking.kt:24-32）。
+
+客户端/平台存疑：
+- Common 直接引用客户端类：ItemScryingLensAssembly.use 引用 HexSpoonClientHooks；
+  MsgPullClipboardS2C.handle 引用 HexSpoonClipboardHandler；需专服实测确认不会类加载失败。
+- 登录时两个加载器都无条件发 MsgCassetteSyncRequestC2S，未判断服务端是否有本模组；
+  NeoForge 对未注册 payload 的处理需实测。
+- NeoForge 用可取消的 LivingDeathEvent 做领域清理/成就，Fabric 用 AFTER_DEATH；
+  其他模组取消死亡事件时行为可能不同。
+- PatternDocs.progressField 通过反射取 ClientAdvancements 第一个 Map 字段，字段变化会
+  静默失效（fail-open）。
+- PatternKeyboard.entryOf 忽略起始方向，重复签名/同角不同起点时可能选错。
+- HexSpoonSpellcastingScreen 的 ambianceSoundInstance!! 在 player==null 时可能 NPE
+  （HexSpoonSpellcastingScreen.kt:284-286,407-409）。
+
+------------------------------------------------------------------------
+五、HexCassettes（Fabric 完整审查，NeoForge 做了对照）
+------------------------------------------------------------------------
+说明：以下行号均为 Fabric 路径；NeoForge 逻辑基本一致，仅持久化复制策略/发包入口有差异。
+
+[K-01] 高 — 入队参数缺失时越界崩溃
+位置：Fabric/src/main/java/miyucomics/hexcassettes/actions/HexCassetteActions.kt:68, 83-96
+证据：有字符串标签时只检查 image.stack.size < 2；先移除标签后栈可能为空，
+      随后 stack.removeAt(stack.lastIndex) 抛 IndexOutOfBoundsException，
+      绕过 MishapNotEnoughArgs。
+建议：移除标签后重新检查至少剩 1 个元素，不足抛 mishap。
+
+[K-02] 中 — 卡带槽位满时仍消耗卡带
+位置：Fabric/.../hexcassettes/HexCassetteItems.kt:32
+证据：state.owned < maxCassettes 为假时仍无条件调用 super.finishUsingItem，
+      生存模式卡带被吃掉但槽位不增加。
+建议：槽满直接返回原物品栈。
+
+[K-03] 中 — 延迟校验放行小数值/NaN
+位置：HexCassetteActions.kt:89
+证据：条件 double - roundToInt() > TOLERANCE 只拦截小数部分 >.5；1.5~1.99 被截断，
+      0.5~0.99 变成 0 下 tick 立刻施放；NaN 会让 roundToInt 抛异常。
+建议：检查有限值，abs(double - rounded) <= TOLERANCE，并使用 rounded。
+
+[K-04] 中 — 同一 tick 被取消的到期咒术仍会施放
+位置：Fabric/.../hexcassettes/data/CassetteState.kt:42
+证据：expired 生成后，即使同 tick 先执行的咒术 killall/dequeue/覆盖了 hexes[key]，
+      仍无条件 queued.cast，只对 remove 做了保护。
+建议：施放前确认该条目仍是当前映射值（hexes[key] === queued），否则跳过。
+
+[K-05] 中 — 死亡等待重生期间队列继续递减并施放
+位置：CassetteState.kt:30；HexSpoonFabricInitializer.kt:104
+证据：tick 对所有 server.playerList.players 调用，包括死亡界面中未重生者；
+      与“死亡清空队列”意图不符，可能以死亡玩家身份施法。
+建议：跳过 isDeadOrDying 的玩家，或在死亡事件立即清空队列。
+
+[K-06] 中 — Fabric 从末地返回时队列丢失（跨加载器差异）
+位置：Fabric/.../fabric/cc/HexSpoonCardinalComponents.java:20（NEVER_COPY）；
+      HexSpoonFabricInitializer.kt:108-111；NeoForge 的 CASSETTES attachment
+证据：Fabric 用 NEVER_COPY，AFTER_RESPAWN 只复制 owned；从末地返回会触发 clone，
+      队列被清空。NeoForge 序列化 attachment 默认自动复制队列。
+建议：区分死亡与跨维度/末地返回的复制策略，保持一致。
+
+[K-07] 低 — 客户端缓存换服不清理
+位置：Fabric/.../hexcassettes/client/CassetteClientStorage.kt:15
+证据：只在收到 S2C 时更新，断开连接不清空；切服后仍显示旧服槽位并可发移除包。
+建议：断开连接时清空/按服务器区分缓存。
+
+[K-08] 低 — S2C 包 count 未校验，可负容量/大内存
+位置：Fabric/.../hexcassettes/network/MsgCassetteSyncS2C.kt:32
+证据：readInt 的 count 直接用于 ArrayList(count)，未限制。
+建议：校验范围，解包后检查 keys.size <= owned。
+
+[K-09] 低 — 超长标签超过网络 writeUtf 上限
+位置：HexCassetteActions.kt:84；MsgCassetteSyncS2C.kt:20
+证据：maxStringLength 可配到 65536，writeUtf 默认上限 32767；超长标签入队后同步抛异常。
+建议：入队限制标签长度，或用哈希/短 id 存键。
+
+HexCassettes 另：同 tick 取消保护/死亡清理/缓存问题修复时应补单元测试；
+未发现仅 NeoForge 独有的逻辑 bug。
+
+------------------------------------------------------------------------
+六、HexCreating 核心（blocks/**、api/**、items/**、listeners/**、cast/**、mixin/**）
+------------------------------------------------------------------------
+说明：Fabric 与 NeoForge 对应实现基本一致，行号相同，除非另注。
+
+[E-01] 高 — 黑板左/右/上/下平移只移动一段，布局损坏
+位置：pub/pigeon/yggdyy/hexcreating/blocks/board/AllBoardOperations.java:62-95；
+      blocks/board/BoardConnected.java:145-168
+证据：2/3 用 getLeft/getRight 只取到点击格为止的半连续段；4/5 在这半段上横向移动，
+      没有真正整体上下移；点击列中间时留下空洞/碎段，甚至跨行错位。
+建议：2-5 统一用 getLeftAndRight 取整段；上下按行序遍历整段移动一行。
+
+[E-02] 高 — 分析引擎集群扫描把非引擎方块计入 64 上限
+位置：.../blocks/analytical_engine/AnalyticalEngineClusterScanner.java:37,58-60
+证据：seen.add(next) 对每个邻居执行；不是引擎部件也加入 seen，而循环条件以
+      seen.size() <= 64 停止。十多个部件就可能提前退出；ALU 数量/程序长度/栈深
+      被低估，远处第二个控制器也扫不到（hasConflict 漏检）。
+建议：只统计引擎部件或单独 partCount；按部件数限制。
+
+[E-03] 高 — 移除任意 TrainGate 方块后整座门无法正确销毁
+位置：.../blocks/train_gate/TrainGateBlock.java:33-36；
+      blocks/train_gate/TrainGateCoreBlockEntity.java:199-212
+证据：affectNeighborsAfterRemoval 在状态已替换后调用，destroyGateAt 又用
+      level.getBlockState(gatePos) 读当前状态找 HORIZONTAL_AXIS，此时为空气直接 return。
+      核心仍记录 gate，残留门方块清不掉，无法重建。
+建议：把 state 中的 axis/位置传入 destroyGateAt，不重新读状态；覆盖所有移除路径。
+
+[E-04] 中 — 控制器 inputQueue 未持久化，区块卸载即丢包
+位置：.../analytical_engine/AnalyticalEngineControllerBlockEntity.java:42,474-506
+证据：inputQueue 是运行期 ArrayDeque<IotaPack>，saveModData 未保存；outputQueue 未使用。
+      暂停/READ 前卸载区块会丢失已确认接收的包，READ 永久等待。
+建议：序列化 inputQueue（含 id/iota/headInfo）并恢复，或明确拒绝排队。
+
+[E-05] 中 — 向控制器投入媒质，超容量部分被丢弃但物品照扣
+位置：.../analytical_engine/AnalyticalEngineControllerBlock.java:101-107
+证据：setMediaBuffer 截断到 MAX_MEDIA=2000；紫水晶粉一次 10000，仍 shrink(1)。
+建议：先判断剩余容量，只消耗不溢出的部分，或退回/按比例消耗。
+
+[E-06] 中 — 红石端口检测查了邻方块错误的一面
+位置：.../AnalyticalEngineControllerBlockEntity.java:172
+证据：getSignal(worldPosition.relative(face), face) 查的是邻方块朝外那面；
+      有方向性的中继器/比较器可能检测不到。
+建议：改用 face.getOpposite() 或 getBestNeighborSignal。
+
+[E-07] 中 — IotaPackObserver 的 CHARGED 不随 iota 变化刷新
+位置：.../blocks/IotaPackObserverBlock.java:56-66；SimpleIotaBlock.java:74-77,104-108
+证据：只在 neighborChanged 时根据对面 BufferedBlockEntity 是否有 iota 重算 CHARGED；
+      setIota 只 sync()，不触发邻居更新；红石输出可能一直 false。观察者自身也能收包，
+      但查的是对面。
+建议：明确观察对象；iota 写入时主动刷新 CHARGED 或按比较器更新；拒绝只读观察者收包。
+
+[E-08] 中 — 分析引擎 EMIT 只有部分端口成功时，其余数据被静默丢弃
+位置：.../analytical_engine/AnalyticalEngineRuntime.java:162-185,198-218
+证据：多输出端口逐个尝试，任意一个成功就返回 true，调用方推进 PC/弹栈；
+      失败端口不重试；失败尝试也累加 packetsThisTick。
+建议：全部成功才原子推进，或按端口补发/入队。
+
+[E-09] 中 — 每个 Pattern 都新建 CastingImage，丢弃 VM 状态
+位置：AnalyticalEngineRuntime.java:223-224,253-259
+证据：new CastingImage(seed,0,List.of(),false,0L,new CompoundTag())；
+      parenCount/parenthesized/escapeNext/userData（Ravenmind）在 Pattern 间丢失。
+建议：控制器保存并复用 CastingImage 状态，或同一 CastingVM 连续执行整段程序。
+
+[E-10] 中 — 控制器运行数据未同步客户端，goggles 显示旧值/0
+位置：.../AnalyticalEngineControllerBlockEntity.java:120-138,143-156,474-505；
+      .../AnalyticalEngineControllerBlock.java:60-67
+证据：客户端 getTicker 返回 null，refreshCluster 只在 ServerLevel tick；
+      aluCount/rpm/kineticCount 不写入 saveModData；goggles 直接读这些客户端字段；
+      sync() 只在 cyclePort 调用，程序/媒质/状态大多只 setChanged。
+建议：同步/持久化这些字段；程序/媒质/状态变化时 sync()。
+
+[E-11] 中 — 非玩家方式移除线缆连接器时不清理对端/不返还线缆
+位置：.../blocks/IotaWireConnectorBlock.java:108-117
+证据：只有 playerWillDestroy 处理；爆炸/活塞/命令等不触发，对端 others 仍保留链接，
+      重放同坐标可能单边连接/无法重新接线。
+建议：在通用移除钩子（affectNeighborsAfterRemoval/onRemove）清理并掉落线缆。
+
+[E-12] 低 — 黑板 clearContent 把列表清成 0 长度
+位置：.../blocks/board/BoardBlockEntity.java:109-112
+证据：squares.clear() 后 getContainerSize 仍为 16，按索引访问越界。
+建议：逐槽置 EMPTY。
+
+[E-13] 低 — SimpleIotaBuffer 的 readOnly 标记不生效
+位置：.../blocks/SimpleIotaBlock.java:59,79-81,104-108
+证据：tryReceiveIotaPack 无条件覆盖 iota；isReadOnly 仅查询未校验。
+建议：接收/设置时检查 readOnly。
+
+[E-14] 低 — 线缆卷未记录维度，跨维度可误连/浪费
+位置：.../items/IotaWireReelItem.java:81-99
+证据：只存 BlockPos 和 socket id，不存 dimension。
+建议：NBT 存维度 key，使用前校验。
+
+HexCreating 核心优化点：
+1. AnalyticalEngineRuntime.tick 每 tick 完整 BFS cluster()；KineticInterface.calculateStressApplied
+   也每次扫集群（Runtime.java:58）。建议缓存集群快照，按方块变化/每 20 tick 刷新。
+2. FlayMindBySpout.suitableRecipes 每次遍历全部配方（create/spout/FlayMindBySpout.java:43-48），
+   建议缓存匹配配方或用配方索引。
+3. Runtime.applyPattern 每个 Pattern 重新匹配 PatternRegistryManifest、新建 Env/VM
+   （Runtime.java:223-241），可缓存/复用。
+4. IotaWireConnector 递归同步转发（api/iotawire/IotaWireConnector.java:98-113），长链/环有栈风险；
+   改显式队列并加 visited/跳数上限。
+
+HexCreating 核心存疑：
+- CircleInputerBlock.addControlFlow 每次把 iotas 追加进 stack，且不清 be.iotas
+  （CircleInputerBlock.java:70-78）；若应读后消费，循环施法会重复注入。
+- AnalyticalEngineCastEnv 对 Special 图案不检查 isActionAllowedInCircles
+  （AnalyticalEngineRuntime.java:228-238）；机器可能绕过法术环限制。
+- IotaWriteBehaviour 先判断 IotaHolderItem 再 HexHolderItem；若卷轴同时实现两者，
+  HexHolder 分支不可达（需确认 API 继承）。
+- cast/HexCreatingActions.kt:74-89 反射读取 Create 的 remainingBurnTime/activeFuel 字段，
+  版本敏感。
+- TrainGate 清理依赖 26.1.2 的移除钩子时序，建议实测。
+
+------------------------------------------------------------------------
+七、HexCreating 集成 / 客户端 / Create / 流体
+------------------------------------------------------------------------
+
+[I-01] 高 — 注液器“剥离意识”Mixin 未注册，功能整体失效
+位置：Fabric/.../hexcreating/mixin/FillingBySpoutMixin.java:18；
+      NeoForge/.../hexcreating/mixin/FillingBySpoutMixin.java:17
+证据：该 Mixin 类未出现在任何 mixins 配置中（三份配置只含 dev.hexspoon.*），
+      因此不会被应用；FlayMindBySpout 永不执行，JEI/手册宣传的功能无效。
+建议：把该 Mixin 加入对应加载器的 mixin 配置并加在正确目标上；加入后补测。
+
+[I-02] 中 — NeoForge 流体名称缺翻译键
+位置：NeoForge/.../hexcreating/fluids/HexCreatingFluidTypes.java:14,22
+证据：descriptionId 用 fluid.hexcreating.media/soul，但中英文 lang 只有 block.* 键。
+建议：补 fluid.hexcreating.media 与 fluid.hexcreating.soul。
+
+[I-03] 中 — JEI/手册写 25mB，实际配方 2025mB
+位置：Common/src/main/resources/assets/hexcreating/lang/en_us.json:63；
+      zh_cn 同处；NeoForge/.../recipe/mixing/soul_from_raw_soul.json:14,20；
+      Fabric 同配方为 164025 droplets = 2025mB
+建议：统一说明和配方量；核对单位换算（81 droplets/mB）。
+
+[I-04] 中 — Patchouli 共享条目只带 Fabric 加载条件，NeoForge 受影响
+位置：Common/.../assets/hexcasting/patchouli_books/thehexbook/en_us/entries/board.json:2 等 10 余个
+证据：只有 fabric:load_conditions；NeoForge 忽略这些条件，无 Create 时仍加载条目，
+      引用不存在的 hexcreating 物品/配方，出现空图标/坏配方链接。
+建议：使用双加载器各自的加载条件，或在条目正文/图标上做兼容处理。
+
+[I-05] 中 — train_gate 方块缺战利品表
+位置：Fabric/.../blocks/HexCreatingBlocks.java:59；HexCreatingRegistration.java:33-44；
+      NeoForge 对应文件；data/hexcreating/loot_table/blocks/ 只有 train_gate_core/frame
+证据：注册了 train_gate 并生成 BlockItem，但无 loot table/产出配方。生存破坏无掉落。
+建议：补 loot table，或明确仅创造模式物品。
+
+[I-06] 低 — Scrying Lens 连接器图标是空气
+位置：Fabric/.../client/HexCreatingClientRegistration.java:72-74；
+      NeoForge 同名文件:71-73
+证据：new ItemStack(HexCreatingBlocks.IOTA_WIRE_CONNECTOR)，但该方块被排除在 BlockItem
+      之外（HexCreatingRegistration.java:39-41 / NeoForge:43-45）。
+建议：改用 HexCreatingItems.IOTA_WIRE_CONNECTOR。
+
+[I-07] 中（存疑）— 注液器需求量/配方量可能超过 Create 容器容量
+位置：NeoForge/.../create/spout/FlayMindBySpout.java:93-100；
+      train_gate_core.json:15 cost=1,000,000 → 约 8100mB（Fabric 656100 droplets）；
+      soul_from_raw_soul.json 2025mB；media_from_amethyst_block.json 1620mB。
+建议：对照 Create 6.0.9 罐/工作盆容量常量；若超限，拆分消耗或降低配方量级。
+      （Fabric 使用 Create-Fly，单位/容量另核）
+
+[I-08] 中（存疑）— Ponder 动态文本依赖私有字段反射
+位置：Fabric/.../client/HexPonderUtils.java:73-81；NeoForge 同名:73-81
+证据：通过 getDeclaredField("textGetter") 写 Supplier；Fabric 用 com.zurrtum.create，
+      NeoForge 用 net.createmod.ponder，字段名/类型可能不同。失败会抛 IllegalStateException。
+建议：改用公开 API，或加载时兜底/禁用相关场景。
+
+[I-09] 低 — FlayMindBySpout 忽略 entityIn 且每次全量扫描配方
+位置：Fabric/.../create/spout/FlayMindBySpout.java:37-55；NeoForge:34-56
+证据：只测 blockIn，不测 entityIn；每次 canItemBeFilled/getRequiredAmountForItem/flayMind
+      都遍历 level.recipeAccess().getRecipes()。
+建议：按方块缓存可用配方并处理实体条件；明确无实体注液语义。
+
+[I-10] 低 — 初始化入口不对称，Fabric 的 HexCreatingCompat.init() 从不调用
+位置：Fabric/.../HexCreatingCompat.java:29-41；
+      Fabric/.../HexSpoonFabricInitializer.kt:143；NeoForge 初始器:160
+证据：Fabric 直接调用 HexCreatingRegistration.init()，NeoForge 走 Compat.init；
+      init() 无幂等保护，若未来调用 Compat.init 会重复注册应力/DisplaySource/监听。
+建议：统一入口并给注册加 guard。
+
+HexCreating 集成优化点：
+1. 顶层 data/recipe、data/loot_table 是无命名空间副本（Fabric 与 NeoForge），
+   与 data/hexcreating/... 重复且不生效（见 B-02，合并处理）。
+2. 未注册的 soul 方块残留资产（blockstates/soul.json、models/block/soul.json、
+   lang 的 block.hexcreating.soul）；删除或补齐注册。
+3. IotaWireConnectorRenderer 每帧跨 BE 查询，同一条线两端重复绘制
+   （client/render/IotaWireConnectorRenderer.java:75-87）；建议缓存端点、单端绘制。
+4. AkashicIota DisplaySource 每次 provideLine 都反序列化整份 NBT
+   （create/HexCreatingDisplaySources.java:100-108 / NeoForge:107-116）；按 NBT 缓存。
+5. 两加载器大量近重复实现（fluids、client/*Scenes、HexPonderUtils、
+   HexCreatingDisplaySources、FlayMindBySpout），已出现漂移风险；建议逻辑移入 Common。
+
+HexCreating 集成存疑：
+- Ponder 多个 storyboard 共用 hex/empty_5_5.nbt 时，scene id 是否能自动区分
+  （client/HexCreatingPonder.java:41-72）。
+- 修复 I-01 后，FillingBySpoutMixin 的 canItemBeFilled 不检查当前流体
+  （FillingBySpoutMixin.java:23-27），非灵魂液体也可能被判定可填充。
+
+------------------------------------------------------------------------
+八、HexSpoon 自有动作 / 道具（部分覆盖）
+------------------------------------------------------------------------
+
+[A-01] 高 — 缓释锯 Mixin 修改了可疑的局部变量槽
+位置：Common/src/main/java/dev/hexspoon/mixin/MixinPlayerBasedCastEnv.java:44
+证据：@ModifyVariable(method="extractMediaFromInventory", at=HEAD, index=2, argsOnly=true)；
+      同仓库 CassetteCastEnv.kt:34 调用 extractMediaFromInventory(costLeft, true, simulate)；
+      实例方法首参 long costLeft 占槽 1-2，allowOvercast 是槽 3，simulate 是槽 4。
+      index=2 指向 long 的第二槽而不是 boolean。
+影响：Mixin 可能应用失败，导致模组加载问题；或改错参数、缓释锯拦截失效。
+建议：改为 index=3（按实际目标目标类 LVT 核实）或用 ordinal/类型匹配。
+
+[A-02] 高 — 成长法术实际推进 20 倍时间
+位置：Common/src/main/java/dev/hexspoon/actions/spells/OpLifeGrow.kt:50
+证据：mob.ageUp(seconds * 20, true)；AgeableMob#ageUp 入参单位是秒，内部再乘 20 tick。
+      最多 60 秒的施法实际推进 1200 秒，幼崽几乎立刻成年。
+建议：改为 mob.ageUp(seconds, true)，补测试/游戏内验证。
+
+[A-03] 中 — 三日凌空对倾斜三角形范围计算错误
+位置：Common/.../actions/spells/ThreeSunsAdriftField.kt:282-296
+证据：只取 probeY=(minY+maxY)/2 用 shape.contains 筛选整根垂直柱；AreaShape 多边形
+      沿拉伸方向，斜三角形实际是斜棱柱，单一 probeY 与整柱不一致，会处理领域外/漏领域内方块。
+建议：逐方块按 y 检查 shape.contains，或限制三角形近似水平并报错。
+
+[A-04] 中 — 移形换位只用 UPDATE_CLIENTS，不触发邻接更新
+位置：Common/.../actions/spells/OpTranspose.kt:158-159
+证据：setBlock(..., Block.UPDATE_CLIENTS)；交换后不更新邻接，火把/红石/睡莲/铁轨/
+      流体/沙砾等可能悬空或状态错误；方块实体随后恢复期间可能不一致。
+建议：用 UPDATE_ALL/UPDATE_NEIGHBORS，两阶段交换并处理附加方块。
+
+[A-05] 低/优化 — 贝塞尔粒子逐点发包
+位置：Common/.../actions/spells/OpSpawnBezierParticles.kt:70-85
+证据：最多 128 个采样点，每点一次 env.world.sendParticles(..., 1, ...)，各可能单独广播。
+建议：批量发送或一次自定义粒子包，评估采样密度。
+
+A 模块未覆盖：其余 actions、api、items、mixin 未完成审查，可能还有问题。
+
+------------------------------------------------------------------------
+九、领域系统（at/petrak/hexcasting，领域 iota/场/策略）
+------------------------------------------------------------------------
+
+[R-01] 高 — 萨莉尔/白无常无所有权校验，可接管他人领域
+位置：Common/src/main/java/at/petrak/hexcasting/common/casting/actions/spells/domain/OpSarielStrategy.kt:18-31；
+      OpBaiWuchangStrategy.kt:17-22；OpHeiWuchangStrategy.kt:23-27（有 owner 校验）；
+      OpMahoragaPurification.kt:17-23（任意玩家可凭坐标取他人领域）
+证据：Sariel 直接 setSpells/setActive(true)，白无常任意开关，黑无常才校验 owner；
+      领域随后以 owner 身份/媒质执行咒术。
+影响：任意玩家可把咒术写入他人领域，以受害者身份消耗其库存/媒质。
+建议：setSpells/setActive/remove 入口统一校验 caster==owner；魔虚罗加范围校验。
+
+[R-02] 高 — 无量空处重复施加会把 previousNoAi 记成 true，AI 永久关闭
+位置：Common/.../domain/InfinityVoidField.kt:38-40, 67
+证据：第二次施加同一 Mob 时 isNoAi 已为 true，previousNoAi 被覆盖；到期恢复成 true。
+      领域每 3 tick 可重复施放，极易触发。
+建议：已有锁时保留最初 previousNoAi，只延长 endTick。
+
+[R-03] 高 — 无量空处锁在区块卸载/跨维度/重启后无法恢复
+位置：InfinityVoidField.kt:54-69（getEntity 为 null 仍 iter.remove()），26-29
+证据：到期时实体未加载/已换维度则移除记录，AI 永不恢复；mobLocks/playerLocks
+      不持久化，重启丢失，Mob 保持 NoAI、玩家锁定提前失效。
+建议：锁持久化或保留到重新加载；同时持久化玩家锁定。
+
+[R-04] 中（疑似）— 停服清理把领域核心绑定写坏
+位置：Common/.../domain/AreaField.kt:258-270；DomainCoreBlockEntity.onDomainClosed
+证据：SERVER_STOPPING 调 onDomainClosed()，核心 domainId=null 并 setChanged();
+      领域本身已 sync 持久化，重启后仍在，但核心解绑，媒质供给失效，需重插 iota。
+建议：停服调用不应等同销毁；区分关服与真正关闭领域。
+
+[R-05] 中 — AreaShape.intersects 采样会漏判重叠且成本高
+位置：Common/src/main/java/at/petrak/hexcasting/api/casting/area/AreaShape.java:336-383
+证据：AABB 内至多 16^3 采样+少量候选点；细长/角部相交会漏。例：球心(0,0,0) r=9 与
+      立方体(5,5,5)-(12,12,12) 实际相交但可能返回 false。每次约 4096 次 contains，
+      多边形每次重新计算法线/基。
+建议：精确 SAT/多边形裁剪；缓存平面法线/基/2D 凸包。
+
+[R-06] 中 — tick 遍历快照，已删除领域仍可能执行
+位置：AreaField.kt:234-255
+证据：for (domain in domains.values.toList()) 只检查 level/cooldown/active；
+      执行期间其他领域可被删除（Sariel/重叠/新建/owner 死亡），被删领域仍在快照中施法，
+      甚至使用已死亡 owner。
+建议：按 id 每次重取校验 domains[id] === domain，或执行前检查 active/存在。
+
+[R-07] 中 — 同时绑定多个领域核心时解绑会令领域失去媒质源
+位置：AreaField.kt:184-205, 272-275
+证据：bind 直接覆盖 domain.mediaSource；旧核心 unbind 时因 mediaSource !== source 什么也不做；
+      attachPendingSources 只取 pendingSources 第一个，其余丢弃。
+建议：维护 source 集合或栈，移除时回退并通知。
+
+[R-08] 中 — 欧几里得“重心”是凸包顶点平均，不是面积重心
+位置：AreaShape.java:99-111
+证据：多边形分支 sum(outline)/outline.size()，非规则多边形误差可达数格；影响纯化结果。
+建议：鞋带公式求面积重心。
+
+[R-09] 中 — 区域之馏化返回无上限实体列表
+位置：OpDomainZoneDistillation.kt:33-40
+证据：level.getEntities(null, box) 无数量上限；大型领域可含数千实体，全部转 EntityIota，
+      列表不计入栈上限，产生巨大 NBT/网络包/卡顿。
+建议：按配置上限截断/分批，或检查结果数量与栈上限。
+
+[R-10] 低/优化 — owner 死亡时每删一个领域就全量重写存档，O(n^2)
+位置：AreaField.kt:207-217, 310-335
+证据：onOwnerDeath 循环内 sync(level) 每次遍历本关卡所有领域并重新序列化 spells；
+      setActive/setSpells 每次也全量重写。
+建议：循环后统一 sync 一次，按变更增量更新。
+
+领域补充（文档契约/一致性）：
+- AreaShape.area() 标注“表面积”，多边形分支只返回顶面面积，与球/立方体口径不一致
+  （AreaShape.java:125-139）；若成本有意按占地，应改名/说明。
+- AreaShape.pentagram 用凸包做包含测试，但 DomainVisuals.kt:36-42 用原始顶点绘制；
+  自相交五芒星的视觉轮廓与实际区域不一致。
+
+------------------------------------------------------------------------
+十、构建配置与资源（主 agent 抽查）
+------------------------------------------------------------------------
+
+[B-01] 低 — 文档版本号与构建版本不一致
+位置：README.md:10（版本 0.1.0）、README.md:143-144（产物名 ...-0.1.0.jar）；
+      gradle.properties:9（modVersion=0.1.4）
+建议：统一 README 为 0.1.4，或改成引用属性。
+
+[B-02] 低 — Fabric 与 NeoForge 顶层存在无命名空间的多余资源副本
+位置：Fabric/src/main/resources/data/recipe/**、data/loot_table/**；
+      NeoForge/src/main/resources/data/recipe/**、data/loot_table/**
+证据：与 data/hexcreating/recipe、data/hexcreating/loot_table 内容完全相同；
+      MC 数据包只读取 data/<namespace>/...，这些副本不会生效，只增加体积/漂移风险。
+建议：删除这些多余目录，保留 data/hexcreating/...。
+
+[B-03] 低 — fabric.mod.json 的源码链接仍指向 HexCasting 仓库
+位置：Fabric/src/main/resources/fabric.mod.json:11
+证据：contact.sources = https://github.com/tongspoon512/HexCasting-26.1.2-Fabric。
+建议：改为 hexspoon 仓库地址。
+
+[B-04] 中 — NeoForge 构建依赖本机固定路径的 NeoForge 安装
+位置：NeoForge/build.gradle:21-52（localPatchedJar/localMcJar/localUniversalJar/
+      localLibrariesDir/localVersionJsonFile 均在 ~/instances/... 下），另 34-35、63、88。
+证据：没有官方 ModDevGradle/NeoForge 依赖声明，只有 compileOnly files(本地 jar)；
+      本机未安装对应 NeoForge 26.1.2.85/KFF/Create 时难以构建且报错不明确；
+      README 只说明了 HexMod 并列，没有说明这些本机依赖。
+建议：改用标准 NeoForge 构建插件/依赖，或在 README 写明环境前置与属性覆盖方式。
+
+[B-05] 低 — Fabric 元数据未直接声明 cardinal-components 依赖
+位置：Fabric/src/main/resources/fabric.mod.json:50-58；构建脚本使用 CCA 但未 include
+证据：代码使用 CCA 组件，当前依靠 HexCasting 的依赖间接带入；若 HexCasting 调整依赖
+      或加载顺序变化，HexSpoon 会因缺类失败。
+建议：在 depends 中直接声明用到的 cardinal-components-base/entity/item/block。
+
+构建/资源核对通过项：
+- Fabric/NeoForge 的 icon.png 存在且被元数据引用；mixin 配置里的类都能找到对应类。
+- test 资源中 hexspoon/hexdebug/hexcassettes/hexcreating 的 items 定义、方块状态、
+  模型、贴图与语言键基本齐全；中英文语言键集合一致（仅 hexspoon zh_cn 多一个未用键
+  moreiotas.page.matrices.matrix/inverse）。
+- 两个加载器的 processResources 都合并了 Common 的 resources；Common 未导入 Fabric API。
+- README 说明 libs/ 依赖需要并列的 HexMod 仓库并先构建；当前 9 个软链接均失效，
+  属于文档已说明的前置条件，但仅克隆 hexspoon 无法直接构建。
+- pack.mcmeta 的 pack_format=8 与上游 HexCasting 相同，未作为 bug 列出；如需正式发布
+  建议核对当前版本格式。
+
+------------------------------------------------------------------------
+十一、覆盖与缺口
+------------------------------------------------------------------------
+已覆盖：
+- MoreIotas：全 56 个文件（Common 50 + Fabric 5 + NeoForge 1），报告含 20 项 bug+8 优化。
+- HexDebug：Common/Fabric/NeoForge 的 gay/object/hexdebug/** 全范围。
+- 客户端/网络/HexParse/dev.hexspoon 平台接线：Common client、network、mixin/client、
+  hexparse，Fabric/NeoForge 的 dev.hexspoon/**。
+- HexCassettes：Fabric 14 个文件完整审查 + NeoForge 对照。
+- HexCreating 核心：Fabric/NeoForge 的 blocks/**、api/**、items/**、listeners/**、
+  cast/**、mixin/**。
+- HexCreating 集成：顶层 HexCreating*.java、client/**、create/**、fluids/**（对照资源）。
+- HexSpoon 自有动作/道具：仅看到 actions 中部分文件（生活系、三日凌空、移形换位、
+  贝塞尔粒子）和 Mixin/Item 的抽样；未完成全部 actions/api/items/mixin。
+- 领域系统：at/petrak/hexcasting 领域 iota/AreaShape/AreaField/策略等约 18 个文件；
+  但该子 agent 无法执行 bash，覆盖深度有限。
+- 构建/资源：主 agent 抽查元数据、构建脚本、资源目录与语言键，非全部 JSON 语义校验。
+
+未完成（子 agent 因传输失败或按用户要求暂停，未产出系统报告）：
+- 其余 HexSpoon 自有法术/动作、配置/iota/书页/物品的系统审查。
+- 领域系统的完整逐文件复读与测试。
+- 所有资源的逐配方/战利品表/标签/进度/模型引用自动化校验。
+- 编译、启动、实机与自动化测试（需要先准备 HexMod 与 NeoForge 本机依赖）。
+
+------------------------------------------------------------------------
+十二、建议的后续动作
+------------------------------------------------------------------------
+1. 先修高优先级：M-01~M-04、C-01~C-03、D-01~D-03、R-01~R-03、K-01、E-01~E-03、
+   I-01、A-01、A-02；这些涉及崩溃/数据破坏/功能失效/权限绕过。
+2. 修复应一并检查 Fabric/NeoForge 两份重复实现；建议把纯逻辑（矩阵、字符串、
+   选区、领域数学、配方/单位换算）抽到 Common，并补单元测试。
+3. 临时避免风险：在修复前，多人服可先限制 /hexparse 权限（或用插件层阻断命令）、
+   避免向玩家暴露剪贴板解析；对含自定义 iota 的存档做好备份。
+4. 后续若要继续完整审查，建议在修复构建环境（准备并列 HexMod 并编译）后，
+   用编译期检查+实机测试验证本报告中标注“存疑”的 API/事件/反射条目。
+
+报告结束。
