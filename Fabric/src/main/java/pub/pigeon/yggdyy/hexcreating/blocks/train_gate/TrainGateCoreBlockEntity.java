@@ -77,11 +77,9 @@ public class TrainGateCoreBlockEntity extends HexBlockEntity {
         }
         this.clearGateBlocks();
         if (this.toPos != null && this.level.getBlockEntity(this.toPos) instanceof TrainGateCoreBlockEntity other) {
-            other.gateAxis = null;
-            other.gateWidth = 0;
-            other.gateHeight = 0;
-            other.toPos = null;
+            // clearGateBlocks 会自行清空对方的 gateAxis/width/height。
             other.clearGateBlocks();
+            other.toPos = null;
             other.sync();
         }
         this.toPos = null;
@@ -94,10 +92,17 @@ public class TrainGateCoreBlockEntity extends HexBlockEntity {
             return;
         }
         BlockPos core = this.getBlockPos();
-        int half = (this.gateWidth - 1) / 2;
-        for (int y = core.getY() + 1; y <= core.getY() + this.gateHeight; y++) {
+        Direction.Axis axis = this.gateAxis;
+        int width = this.gateWidth;
+        int height = this.gateHeight;
+        // 先清空字段，避免 setBlock 触发 affectNeighborsAfterRemoval 时递归销毁。
+        this.gateAxis = null;
+        this.gateWidth = 0;
+        this.gateHeight = 0;
+        int half = (width - 1) / 2;
+        for (int y = core.getY() + 1; y <= core.getY() + height; y++) {
             for (int offset = -half; offset <= half; offset++) {
-                BlockPos gate = this.gateAxis == Direction.Axis.X
+                BlockPos gate = axis == Direction.Axis.X
                     ? new BlockPos(core.getX() + offset, y, core.getZ())
                     : new BlockPos(core.getX(), y, core.getZ() + offset);
                 if (this.level.getBlockState(gate).is(HexCreatingBlocks.TRAIN_GATE)) {
@@ -105,9 +110,6 @@ public class TrainGateCoreBlockEntity extends HexBlockEntity {
                 }
             }
         }
-        this.gateAxis = null;
-        this.gateWidth = 0;
-        this.gateHeight = 0;
     }
 
     public boolean canSetUpGate() {
@@ -196,11 +198,10 @@ public class TrainGateCoreBlockEntity extends HexBlockEntity {
         return width + 1;
     }
 
-    public static void destroyGateAt(Level level, BlockPos gatePos) {
+    public static void destroyGateAt(Level level, BlockPos gatePos, BlockState state) {
         if (level.isClientSide()) {
             return;
         }
-        BlockState state = level.getBlockState(gatePos);
         if (!state.hasProperty(BlockStateProperties.HORIZONTAL_AXIS)) {
             return;
         }

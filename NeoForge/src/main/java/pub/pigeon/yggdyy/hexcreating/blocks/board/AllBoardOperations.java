@@ -58,39 +58,33 @@ public final class AllBoardOperations {
                 return true;
             }
         }
-        // Shift left / right.
+        // Shift left / right: 整段连续活字一起移动。
         if (condition == 2 && emptyHand && !target.isEmpty()) {
-            BoardConnected.Section section = connected.getLeft(index);
+            BoardConnected.Section section = connected.getLeftAndRight(index);
             if (section != null) {
                 section.moveLeft();
                 return true;
             }
         }
         if (condition == 3 && emptyHand && !target.isEmpty()) {
-            BoardConnected.Section section = connected.getRight(index);
+            BoardConnected.Section section = connected.getLeftAndRight(index);
             if (section != null) {
                 section.moveRight();
                 return true;
             }
         }
-        // Shift up / down: keep moving until the run leaves its current row.
+        // Shift up / down: 按可视行整体上移/下移，并校验目标空位。
         if (condition == 4 && emptyHand && !target.isEmpty()) {
-            BoardConnected.Section section = connected.getLeft(index);
-            if (section != null) {
-                int row = section.rightSlotRow();
-                while (section.canMoveLeft() && connected.getSlotHandler(section.r).slot / 4 == row) {
-                    section.moveLeft();
-                }
+            BoardConnected.Section section = connected.getLeftAndRight(index);
+            if (section != null && section.canMoveRow(-1)) {
+                section.moveRow(-1);
                 return true;
             }
         }
         if (condition == 5 && emptyHand && !target.isEmpty()) {
-            BoardConnected.Section section = connected.getRight(index);
-            if (section != null) {
-                int row = section.leftSlotRow();
-                while (section.canMoveRight() && connected.getSlotHandler(section.l).slot / 4 == row) {
-                    section.moveRight();
-                }
+            BoardConnected.Section section = connected.getLeftAndRight(index);
+            if (section != null && section.canMoveRow(1)) {
+                section.moveRow(1);
                 return true;
             }
         }
@@ -135,18 +129,27 @@ public final class AllBoardOperations {
                 for (int step = 0; step < matchers.size(); step++) {
                     AllBoardPasters.SquareMatcher matcher = matchers.get(step);
                     BoardConnected.SlotHandler handler = connected.getSlotHandler(index + step);
-                    if (handler == null || !handler.getStack().isEmpty() && !matcher.matches(handler.getStack())) {
+                    if (handler == null) {
                         player.sendSystemMessage(Component.translatable("hexcreating.board.paster.no_space", step));
                         break;
                     }
-                    if (matcher.matches(handler.getStack())) {
-                        continue;
-                    }
-                    if (!takeMatching(sources, matcher)) {
-                        player.sendSystemMessage(Component.translatable("hexcreating.board.paster.no_item", step));
+                    ItemStack current = handler.getStack();
+                    ItemStack result = matcher.result();
+                    if (current.isEmpty()) {
+                        if (!takeMatching(sources, matcher)) {
+                            player.sendSystemMessage(Component.translatable("hexcreating.board.paster.no_item", step));
+                            break;
+                        }
+                        handler.setStack(result);
+                    } else if (matcher.matches(current)) {
+                        // 空白/旋转活字本身可作为匹配来源，直接原位替换为结果。
+                        if (!ItemStack.isSameItemSameComponents(current, result)) {
+                            handler.setStack(result);
+                        }
+                    } else {
+                        player.sendSystemMessage(Component.translatable("hexcreating.board.paster.no_space", step));
                         break;
                     }
-                    handler.setStack(matcher.result());
                 }
                 return true;
             }

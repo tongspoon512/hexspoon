@@ -15,13 +15,13 @@
   "fluid_ingredients": [
     {
       "type": "fluid_stack",
-      "amount": 164025,
+      "amount": 162000,
       "fluid": "hexcreating:media"
     }
   ],
   "fluid_results": [
     {
-      "amount": 164025,
+      "amount": 162000,
       "id": "hexcreating:soul"
     }
   ]

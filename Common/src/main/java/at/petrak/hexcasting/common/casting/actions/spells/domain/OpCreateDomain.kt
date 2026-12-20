@@ -17,6 +17,8 @@ import at.petrak.hexcasting.api.misc.MediaConstants
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.block.CarpetBlock
+import net.minecraft.world.level.block.SnowLayerBlock
 import net.minecraft.world.phys.Vec3
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -140,8 +142,14 @@ class OpCreateDomain(private val kind: AreaKind) : SpellAction {
                 var travelled = 0.0
                 while (travelled <= MAX_GROUND_DEPTH) {
                     val sample = point.add(down.scale(travelled + GROUND_STEP))
-                    val state = level.getBlockState(BlockPos.containing(sample.x, sample.y, sample.z))
-                    if (!state.isAir && !state.liquid()) {
+                    val pos = BlockPos.containing(sample.x, sample.y, sample.z)
+                    val state = level.getBlockState(pos)
+                    // 只有真正能站立的固体方块才算地面：
+                    // 排除流体/含水方块、植物/火把等无碰撞方块，以及雪层、地毯等薄层装饰
+                    if (!state.isAir && !state.liquid() && state.getFluidState().isEmpty
+                        && state.block !is SnowLayerBlock && state.block !is CarpetBlock
+                        && !state.getCollisionShape(level, pos).isEmpty
+                    ) {
                         best = minOf(best, travelled)
                         break
                     }

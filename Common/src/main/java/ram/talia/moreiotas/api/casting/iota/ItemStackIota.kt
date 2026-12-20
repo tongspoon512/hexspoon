@@ -77,7 +77,9 @@ class ItemStackIota private constructor(val itemStack: ItemStack) : Iota(MoreIot
                     val stack = ItemStack.OPTIONAL_CODEC.parse(ops, stackTag)
                         .resultOrPartial()
                         .orElse(ItemStack.EMPTY)
-                    return ItemStackIota(stack)
+                    // 反序列化同样校验堆叠上限，避免旧数据/手改 NBT 产生超堆叠物品
+                    val max = stack.maxStackSize
+                    return ItemStackIota(if (stack.count > max) stack.copyWithCount(max) else stack)
                 }
 
                 // 旧格式兼容
@@ -87,9 +89,11 @@ class ItemStackIota private constructor(val itemStack: ItemStack) : Iota(MoreIot
                 val item = BuiltInRegistries.ITEM.getOptional(id).orElse(null)
                     ?: return ItemStackIota(ItemStack.EMPTY)
                 val count = ctag.getIntOr(TAG_STACK_COUNT, 0)
+                val max = ItemStack(item).maxStackSize
 
                 return ItemStackIota(
-                    if (item == Items.AIR || count <= 0) ItemStack.EMPTY else ItemStack(item, count)
+                    if (item == Items.AIR || count <= 0) ItemStack.EMPTY
+                    else ItemStack(item, count.coerceAtMost(max))
                 )
             }
 

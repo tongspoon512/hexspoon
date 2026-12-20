@@ -35,7 +35,9 @@ import ram.talia.moreiotas.api.casting.iota.IotaTypeIota
 import ram.talia.moreiotas.api.casting.iota.ItemTypeIota
 import ram.talia.moreiotas.api.casting.iota.MatrixIota
 import ram.talia.moreiotas.api.casting.iota.StringIota
+import ram.talia.moreiotas.api.mod.MoreIotasConfig
 import java.util.ArrayDeque
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -62,7 +64,10 @@ object IotaCode {
     private const val TYPE_ITEM_TYPE = "moreiotas:item_type"
 
     private val TOKEN = Regex("\\\\|\\(|\\)|\\{|\\}|\\[|]|[\\w./\\-:#\u0100-\uffff]+")
-    private val NUMBER = Regex("[0-9.\\-]+(e[0-9.\\-]+)?")
+    /** 严格数字格式：整数、小数或科学计数法，不允许出现多个小数点或残缺指数。 */
+    private val NUMBER = Regex("[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?")
+    /** 看起来像数字的候选串，用于把畸形数字明确报错而不是静默生成 NaN。 */
+    private val NUMBER_CANDIDATE = Regex("[-+.0-9eE]+")
     private val RAW_PATTERN = Regex("_[wedsaq]*")
     private val MASK = Regex("mask_[-v]+")
 
@@ -181,7 +186,8 @@ object IotaCode {
                         } else {
                             stack.peekLast().add(parsed)
                         }
-                    } catch (e: Throwable) {
+                    } catch (e: Exception) {
+                        // 只捕获普通异常，不吞掉 OutOfMemoryError/StackOverflowError 等 Error
                         warn(player, "cannot parse '$node': ${e.message ?: e.javaClass.simpleName}")
                     }
                 }
@@ -206,15 +212,15 @@ object IotaCode {
 
         ctx.patterns[node]?.let { return PatternIota(it) }
 
-        if (NUMBER.matches(node)) {
-            return DoubleIota(node.toDoubleOrNull() ?: Double.NaN)
+        if (NUMBER_CANDIDATE.matches(node) && node.any { it.isDigit() || it == '.' }) {
+            return DoubleIota(parseStrictDouble(node))
         }
 
         if (node.startsWith("vec")) {
             val frags = node.split("_")
             val axes = DoubleArray(3)
             for (i in 1..3) {
-                axes[i - 1] = frags.getOrNull(i)?.toDoubleOrNull() ?: 0.0
+                axes[i - 1] = frags.getOrNull(i)?.let { parseStrictDouble(it) } ?: 0.0
             }
             return Vec3Iota(Vec3(axes[0], axes[1], axes[2]))
         }
@@ -224,7 +230,7 @@ object IotaCode {
         }
 
         if (node.startsWith("num")) {
-            val num = node.split("_").getOrNull(1)?.toDoubleOrNull() ?: 0.0
+            val num = node.split("_").getOrNull(1)?.let { parseStrictDouble(it) } ?: 0.0
             return PatternIota(
                 HexPattern.fromAnglesUnchecked(anglesFromNum(num), if (num < 0) HexDir.NORTH_EAST else HexDir.SOUTH_EAST)
             )
@@ -283,11 +289,12 @@ object IotaCode {
         }
 
         if (node.startsWith("str_")) {
-            return StringIota.makeUnchecked(node.substring(node.indexOf('_') + 1))
+            // 走 StringIota.make 以校验 maxStringLength，避免绕过长度配置
+            return StringIota.make(node.substring(node.indexOf('_') + 1))
         }
 
         if (node.startsWith("\"") && node.endsWith("\"") && node.length >= 2) {
-            return StringIota.makeUnchecked(unescape(node.substring(1, node.length - 1)))
+            return StringIota.make(unescape(node.substring(1, node.length - 1)))
         }
 
         if (node.startsWith("mat_") || node.startsWith("matrix_")) {
@@ -330,16 +337,72 @@ object IotaCode {
             ?: throw IllegalArgumentException("matrix rows missing")
         val cols = parts.getOrNull(2)?.toIntOrNull()
             ?: throw IllegalArgumentException("matrix cols missing")
-        if (rows <= 0 || cols <= 0) throw IllegalArgumentException("matrix dimensions must be positive")
-        val values = parts.drop(3).map { it.toDoubleOrNull() ?: 0.0 }
+        // 分配前校验尺寸与总元素数，避免超大矩阵触发 OOM
+        val max = MoreIotasConfig.maxMatrixSize
+        if (rows <= 0 || cols <= 0 || rows > max || cols > max
+            || rows.toLong() * cols.toLong() > max.toLong() * max
+        ) {
+            throw IllegalArgumentException("matrix dimensions out of range: ${rows}x$cols (max $max)")
+        }
+        val expected = rows * cols
+        val rawValues = parts.drop(3)
+        if (rawValues.size != expected) {
+            throw IllegalArgumentException("matrix element count mismatch: expected $expected, got ${rawValues.size}")
+        }
+        val values = rawValues.map { parseStrictDouble(it) }
         val mat = SimpleMatrix(rows, cols)
         for (i in 0 until rows) {
             for (j in 0 until cols) {
-                val idx = i * cols + j
-                mat.set(i, j, values.getOrElse(idx) { 0.0 })
+                mat.set(i, j, values[i * cols + j])
             }
         }
         return MatrixIota(mat)
+    }
+
+    /** 严格解析有限数字；畸形串或 NaN/Infinity 直接报错。 */
+    private fun parseStrictDouble(text: String): Double {
+        if (!NUMBER.matches(text)) {
+            throw IllegalArgumentException("invalid number: $text")
+        }
+        val value = text.toDoubleOrNull()
+            ?: throw IllegalArgumentException("invalid number: $text")
+        if (!value.isFinite()) {
+            throw IllegalArgumentException("non-finite number: $text")
+        }
+        return value
+    }
+
+    /**
+     * 服务端写入前的二次校验：递归检查字符串长度与矩阵尺寸，防止绕过配置上限。
+     */
+    @JvmStatic
+    fun validateForWrite(root: Iota) {
+        val maxString = MoreIotasConfig.maxStringLength
+        val maxMatrix = MoreIotasConfig.maxMatrixSize
+        val stack = ArrayDeque<Iota>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            when (val iota = stack.removeLast()) {
+                is StringIota -> {
+                    if (iota.string.length > maxString) {
+                        throw IllegalArgumentException("string iota exceeds max length $maxString")
+                    }
+                }
+
+                is MatrixIota -> {
+                    val mat = iota.simpleMatrix
+                    if (mat.numRows > maxMatrix || mat.numCols > maxMatrix) {
+                        throw IllegalArgumentException("matrix iota exceeds max size $maxMatrix")
+                    }
+                }
+
+                is ListIota -> {
+                    for (child in iota.list) {
+                        stack.addLast(child)
+                    }
+                }
+            }
+        }
     }
 
     // ----------------------------------------------------------------- output
@@ -457,7 +520,8 @@ object IotaCode {
 
     @JvmStatic
     fun displayMinimal(raw: Double): String {
-        val mid = String.format("%.4f", raw)
+        // 固定 Locale.ROOT，避免非英语环境下小数点被替换为逗号
+        val mid = String.format(Locale.ROOT, "%.4f", raw)
         var ptr = mid.length
         while (ptr > 0) {
             val c = mid[ptr - 1]
@@ -468,7 +532,9 @@ object IotaCode {
                 break
             }
         }
-        return mid.substring(0, ptr)
+        val out = mid.substring(0, ptr)
+        // 负零与舍入到零的负数统一输出为 "0"，避免出现 "-0" / "-"
+        return if (out == "-0" || out == "-") "0" else out
     }
 
     @JvmStatic

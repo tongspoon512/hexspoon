@@ -14,6 +14,7 @@ import at.petrak.hexcasting.api.casting.iota.NullIota
 import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadBlock
+import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
 import at.petrak.hexcasting.api.misc.MediaConstants
 import com.simibubi.create.AllBlocks
 import com.simibubi.create.content.equipment.armor.BacktankBlockEntity
@@ -24,6 +25,7 @@ import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity.Fuel
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.world.phys.Vec3
 import pub.pigeon.yggdyy.hexcreating.HexCreatingCompat
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks
 import pub.pigeon.yggdyy.hexcreating.blocks.train_gate.TrainGateCoreBlockEntity
@@ -64,6 +66,19 @@ object HexCreatingActions {
     }
 }
 
+// 校验并读取正数 tick，拒绝负数/零，避免 abs(Int.MIN_VALUE) 仍为负与无意义扣费。
+private fun positiveTick(args: List<Iota>): Int {
+    val raw = args.getInt(1, 2)
+    if (raw <= 0) {
+        throw MishapInvalidIota.of(args[1], 0, "int.positive")
+    }
+    return raw
+}
+
+// 把 tick 转为 media 消耗（dust 单位），使用 Long 计算避免 Int 溢出。
+private fun tickCost(tick: Int): Long =
+    MediaConstants.DUST_UNIT * tick.toLong() / 20L
+
 private fun blazeBurnerAt(env: CastingEnvironment, pos: BlockPos): BlazeBurnerBlockEntity? {
     if (!env.world.getBlockState(pos).`is`(AllBlocks.BLAZE_BURNER)) {
         return null
@@ -93,14 +108,17 @@ class OpKelvinHeatGambit : SpellAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
         val pos = args.getBlockPos(0, argc)
-        val tick = abs(args.getInt(1, argc))
+        env.assertPosInRangeForEditing(pos)
+        val tick = positiveTick(args)
         val burner = blazeBurnerAt(env, pos)
             ?: throw MishapBadBlock(pos, Component.translatable("mishaps.need_blaze_burner"))
         val heat = BlazeBurnerBlock.getHeatLevelOf(env.world.getBlockState(pos))
-        if (heat == BlazeBurnerBlock.HeatLevel.NONE || heat == BlazeBurnerBlock.HeatLevel.FADING) {
+        // SMOULDERING 才是未点燃状态；FADING 仍在燃烧，允许补充。SEETHING 下无法改为普通燃烧，直接拒绝避免无效扣费。
+        if (heat == BlazeBurnerBlock.HeatLevel.NONE || heat == BlazeBurnerBlock.HeatLevel.SMOULDERING
+            || heat == BlazeBurnerBlock.HeatLevel.SEETHING) {
             throw MishapBadBlock(pos, Component.translatable("mishaps.need_blaze_burner_with_blaze"))
         }
-        return SpellAction.Result(Spell(pos, tick), MediaConstants.DUST_UNIT / 20 * tick, listOf())
+        return SpellAction.Result(Spell(pos, tick), tickCost(tick), listOf())
     }
 
     private data class Spell(val targetPos: BlockPos, val targetTick: Int) : RenderedSpell {
@@ -109,8 +127,8 @@ class OpKelvinHeatGambit : SpellAction {
             val e = env.world.getBlockEntity(targetPos) as? BlazeBurnerBlockEntity ?: return
             if (e.isCreative || getActiveFuel(e) == FuelType.SPECIAL) return
             setActiveFuel(e, FuelType.NORMAL)
-            setRemainingBurnTime(e,
-                min(BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY, targetTick + getRemainingBurnTime(e)))
+            val total = getRemainingBurnTime(e).coerceAtLeast(0).toLong() + targetTick.toLong()
+            setRemainingBurnTime(e, min(BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY.toLong(), total).toInt())
             e.updateBlockState()
         }
     }
@@ -121,14 +139,16 @@ class OpKelvinSuperHeatGambit : SpellAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
         val pos = args.getBlockPos(0, argc)
-        val tick = abs(args.getInt(1, argc))
+        env.assertPosInRangeForEditing(pos)
+        val tick = positiveTick(args)
         blazeBurnerAt(env, pos)
             ?: throw MishapBadBlock(pos, Component.translatable("mishaps.need_blaze_burner"))
         val heat = BlazeBurnerBlock.getHeatLevelOf(env.world.getBlockState(pos))
-        if (heat == BlazeBurnerBlock.HeatLevel.NONE || heat == BlazeBurnerBlock.HeatLevel.FADING) {
+        // 仅拒绝未点燃（NONE/SMOULDERING）；FADING 仍在燃烧，允许延长/升为过热。
+        if (heat == BlazeBurnerBlock.HeatLevel.NONE || heat == BlazeBurnerBlock.HeatLevel.SMOULDERING) {
             throw MishapBadBlock(pos, Component.translatable("mishaps.need_blaze_burner_with_blaze"))
         }
-        return SpellAction.Result(Spell(pos, tick), MediaConstants.DUST_UNIT / 20 * tick, listOf())
+        return SpellAction.Result(Spell(pos, tick), tickCost(tick), listOf())
     }
 
     private data class Spell(val targetPos: BlockPos, val targetTick: Int) : RenderedSpell {
@@ -136,13 +156,10 @@ class OpKelvinSuperHeatGambit : SpellAction {
             if (targetTick <= 0) return
             val e = env.world.getBlockEntity(targetPos) as? BlazeBurnerBlockEntity ?: return
             if (e.isCreative) return
-            if (getActiveFuel(e) == FuelType.SPECIAL) {
-                setRemainingBurnTime(e,
-                    min(BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY, getRemainingBurnTime(e) + targetTick))
-            } else {
-                setActiveFuel(e, FuelType.SPECIAL)
-                setRemainingBurnTime(e, min(BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY, targetTick))
-            }
+            // 无论原燃料类型，都把已有剩余燃烧时间与新时长相加后再封顶，避免丢失原有时间。
+            val total = getRemainingBurnTime(e).coerceAtLeast(0).toLong() + targetTick.toLong()
+            setActiveFuel(e, FuelType.SPECIAL)
+            setRemainingBurnTime(e, min(BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY.toLong(), total).toInt())
             e.updateBlockState()
         }
     }
@@ -153,6 +170,7 @@ class OpKelvinTimePurification : ConstMediaAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val pos = args.getBlockPos(0, argc)
+        env.assertVecInRange(Vec3.atCenterOf(pos))
         val e = blazeBurnerAt(env, pos) ?: return listOf(NullIota())
         return listOf(DoubleIota(getRemainingBurnTime(e) * 1.0))
     }
@@ -163,6 +181,7 @@ class OpKelvinTypePurification : ConstMediaAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val pos = args.getBlockPos(0, argc)
+        env.assertVecInRange(Vec3.atCenterOf(pos))
         val e = blazeBurnerAt(env, pos) ?: return listOf(NullIota())
         return listOf(DoubleIota(when (getActiveFuel(e)) {
             FuelType.SPECIAL -> 2.0
@@ -177,6 +196,7 @@ class OpPascalTimePurification : ConstMediaAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val pos = args.getBlockPos(0, argc)
+        env.assertVecInRange(Vec3.atCenterOf(pos))
         val state = env.world.getBlockState(pos)
         if (!state.`is`(AllBlocks.COPPER_BACKTANK) && !state.`is`(AllBlocks.NETHERITE_BACKTANK)) {
             return listOf(NullIota())
@@ -191,6 +211,7 @@ open class OpKineticBasePurification : ConstMediaAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val pos = args.getBlockPos(0, argc)
+        env.assertVecInRange(Vec3.atCenterOf(pos))
         env.world.getBlockEntity(pos) as? KineticBlockEntity ?: return listOf(NullIota())
         return run(pos, env)
     }
@@ -235,6 +256,8 @@ class OpTrainGateSetUpGambit : SpellAction {
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
         val pos1 = args.getBlockPos(0, argc)
         val pos2 = args.getBlockPos(1, argc)
+        env.assertPosInRangeForEditing(pos1)
+        env.assertPosInRangeForEditing(pos2)
         if (!env.world.getBlockState(pos1).`is`(HexCreatingBlocks.TRAIN_GATE_CORE)) {
             throw MishapBadBlock(pos1, Component.translatable("mishaps.need_train_gate_core"))
         }

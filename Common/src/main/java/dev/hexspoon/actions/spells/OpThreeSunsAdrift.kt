@@ -39,6 +39,10 @@ class OpThreeSunsAdrift : SpellAction {
 
         val center = areaIota.shape.center
         val area = ThreeSunsAdriftField.areaXZ(corners[0], corners[1], corners[2])
+        // 非有限面积/深度无法被后续判断拦住，统一按退化处理
+        if (!area.isFinite() || !areaIota.shape.depth.isFinite()) {
+            throw MishapBadLocation(center, "degenerate")
+        }
         if (area < 1.0) throw MishapBadLocation(center, "degenerate")
         if (area > ThreeSunsAdriftField.MAX_AREA) throw MishapBadLocation(center, "too_large")
 

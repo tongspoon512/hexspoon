@@ -16,6 +16,7 @@ public class SpellFieldSave extends SavedData {
     public static final String TAG_SAVED_DATA = "hexcasting.spell-fields.0.1.0";
     private static final String TAG_DOMAINS = "domains";
     private static final String TAG_SUNS = "suns";
+    private static final String TAG_VOID_LOCKS = "void_locks";
 
     public static final SavedDataType<SpellFieldSave> TYPE = new SavedDataType<>(
         Identifier.parse(TAG_SAVED_DATA),
@@ -25,14 +26,16 @@ public class SpellFieldSave extends SavedData {
 
     private ListTag domains;
     private ListTag suns;
+    private ListTag voidLocks;
 
     public SpellFieldSave() {
-        this(new ListTag(), new ListTag());
+        this(new ListTag(), new ListTag(), new ListTag());
     }
 
-    private SpellFieldSave(ListTag domains, ListTag suns) {
+    private SpellFieldSave(ListTag domains, ListTag suns, ListTag voidLocks) {
         this.domains = domains;
         this.suns = suns;
+        this.voidLocks = voidLocks;
     }
 
     public ListTag getDomains() {
@@ -53,16 +56,27 @@ public class SpellFieldSave extends SavedData {
         this.setDirty();
     }
 
+    public ListTag getVoidLocks() {
+        return this.voidLocks;
+    }
+
+    public void setVoidLocks(ListTag voidLocks) {
+        this.voidLocks = voidLocks;
+        this.setDirty();
+    }
+
     private static SpellFieldSave load(CompoundTag tag) {
         return new SpellFieldSave(
             tag.getListOrEmpty(TAG_DOMAINS),
-            tag.getListOrEmpty(TAG_SUNS));
+            tag.getListOrEmpty(TAG_SUNS),
+            tag.getListOrEmpty(TAG_VOID_LOCKS));
     }
 
     private CompoundTag saveToTag() {
         CompoundTag tag = new CompoundTag();
         tag.put(TAG_DOMAINS, this.domains);
         tag.put(TAG_SUNS, this.suns);
+        tag.put(TAG_VOID_LOCKS, this.voidLocks);
         return tag;
     }
 }

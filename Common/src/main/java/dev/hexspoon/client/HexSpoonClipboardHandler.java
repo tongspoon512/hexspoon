@@ -1,13 +1,16 @@
 package dev.hexspoon.client;
 
+import dev.hexspoon.api.HexSpoonNetworking;
 import dev.hexspoon.network.MsgPullClipboardS2C;
 import dev.hexspoon.network.MsgPushClipboardC2S;
-import at.petrak.hexcasting.xplat.IClientXplatAbstractions;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.network.chat.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -18,6 +21,9 @@ public final class HexSpoonClipboardHandler {
     }
 
     private static final Pattern ANGLES = Pattern.compile("(?<=\")[wedsaq]*(?=\")");
+
+    /** 本次会话内已允许读取剪贴板的多人服务器地址。 */
+    private static final Set<String> ALLOWED_SERVERS = ConcurrentHashMap.newKeySet();
 
     public static void pullClipboard(MsgPullClipboardS2C msg) {
         var mc = Minecraft.getInstance();
@@ -49,9 +55,34 @@ public final class HexSpoonClipboardHandler {
                 }
                 return;
             }
+            String payload = code;
 
-            IClientXplatAbstractions.INSTANCE.sendPacketToServer(
-                new MsgPushClipboardC2S(code, msg.rename(), msg.mode()));
+            // 单人/局域网自动允许；多人服务器首次拉取需要玩家确认，并在本次会话内记住
+            if (!mc.isSingleplayer() && !mc.isLocalServer()) {
+                var server = mc.getCurrentServer();
+                var address = server != null ? server.ip : "unknown";
+                if (!ALLOWED_SERVERS.contains(address)) {
+                    mc.setScreen(new ConfirmScreen(allowed -> {
+                        mc.setScreen(null);
+                        if (allowed) {
+                            ALLOWED_SERVERS.add(address);
+                            sendCode(msg, payload);
+                        }
+                    },
+                        Component.literal("Allow clipboard access?"),
+                        Component.literal("Server " + address
+                            + " wants to read your clipboard for /hexParse.")));
+                    return;
+                }
+            }
+
+            sendCode(msg, payload);
         });
+    }
+
+    private static void sendCode(MsgPullClipboardS2C msg, String code) {
+        // 走 HexSpoon 自己的网络栈，与 MsgPushClipboardC2S 的注册通道一致
+        HexSpoonNetworking.sendToServer(
+            new MsgPushClipboardC2S(code, msg.rename(), msg.mode()));
     }
 }

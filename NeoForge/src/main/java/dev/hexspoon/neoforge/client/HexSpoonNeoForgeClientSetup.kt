@@ -4,6 +4,7 @@ import dev.hexspoon.neoforge.network.HexSpoonNeoForgePacketHandler
 import gay.`object`.hexdebug.HexDebugRegistry
 import gay.`object`.hexdebug.client.PersonalMediaHud
 import gay.`object`.hexdebug.gui.splicing.SplicingTableScreen
+import miyucomics.hexcassettes.client.CassetteClientStorage
 import miyucomics.hexcassettes.client.CassetteScreen
 import miyucomics.hexcassettes.network.MsgCassetteSyncRequestC2S
 import net.minecraft.client.KeyMapping
@@ -66,6 +67,10 @@ object HexSpoonNeoForgeClientSetup {
         }
         bus.addListener(ClientPlayerNetworkEvent.LoggingIn::class.java) {
             HexSpoonNeoForgePacketHandler.sendToServer(MsgCassetteSyncRequestC2S())
+        }
+        // 断开连接/切换服务器时清理客户端卡带缓存
+        bus.addListener(ClientPlayerNetworkEvent.LoggingOut::class.java) {
+            CassetteClientStorage.clear()
         }
     }
 }

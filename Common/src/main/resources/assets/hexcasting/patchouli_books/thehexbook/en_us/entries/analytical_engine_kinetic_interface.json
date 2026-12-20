@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.analytical_engine_kinetic_interface.title",
   "icon": "hexcreating:analytical_engine_kinetic_interface",
   "category": "hexcasting:items",

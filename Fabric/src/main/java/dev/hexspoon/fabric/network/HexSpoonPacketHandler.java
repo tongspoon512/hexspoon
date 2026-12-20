@@ -12,6 +12,8 @@ import gay.object.hexdebug.networking.MsgSplicingTableViewC2S;
 import miyucomics.hexcassettes.network.MsgCassetteRemoveC2S;
 import miyucomics.hexcassettes.network.MsgCassetteSyncRequestC2S;
 import miyucomics.hexcassettes.network.MsgCassetteSyncS2C;
+import miyucomics.hexcassettes.client.CassetteClientStorage;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -25,9 +27,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.Function;
 
 /**
@@ -41,19 +46,20 @@ public class HexSpoonPacketHandler {
     }
 
     public static void init() {
-        var splicingGetData = registerType(MsgSplicingTableGetDataC2S.ID, MsgSplicingTableGetDataC2S::deserialize);
-        var splicingSelect = registerType(MsgSplicingTableSelectC2S.ID, MsgSplicingTableSelectC2S::deserialize);
-        var splicingView = registerType(MsgSplicingTableViewC2S.ID, MsgSplicingTableViewC2S::deserialize);
-        var splicingAction = registerType(MsgSplicingTableActionC2S.ID, MsgSplicingTableActionC2S::deserialize);
-        var splicingDrawPattern = registerType(MsgSplicingTableDrawPatternC2S.ID,
+        // C2S 与 S2C 分开注册，避免把下行包类型暴露给服务端接收器
+        var splicingGetData = registerC2SType(MsgSplicingTableGetDataC2S.ID, MsgSplicingTableGetDataC2S::deserialize);
+        var splicingSelect = registerC2SType(MsgSplicingTableSelectC2S.ID, MsgSplicingTableSelectC2S::deserialize);
+        var splicingView = registerC2SType(MsgSplicingTableViewC2S.ID, MsgSplicingTableViewC2S::deserialize);
+        var splicingAction = registerC2SType(MsgSplicingTableActionC2S.ID, MsgSplicingTableActionC2S::deserialize);
+        var splicingDrawPattern = registerC2SType(MsgSplicingTableDrawPatternC2S.ID,
             MsgSplicingTableDrawPatternC2S::deserialize);
-        var splicingNewData = registerType(MsgSplicingTableNewDataS2C.ID, MsgSplicingTableNewDataS2C::deserialize);
+        var splicingNewData = registerS2CType(MsgSplicingTableNewDataS2C.ID, MsgSplicingTableNewDataS2C::deserialize);
 
-        var clipboardPull = registerType(MsgPullClipboardS2C.ID, MsgPullClipboardS2C::deserialize);
-        registerType(MsgPushClipboardC2S.ID, MsgPushClipboardC2S::deserialize);
-        var cassetteSync = registerType(MsgCassetteSyncS2C.ID, MsgCassetteSyncS2C::deserialize);
-        registerType(MsgCassetteRemoveC2S.ID, MsgCassetteRemoveC2S::deserialize);
-        registerType(MsgCassetteSyncRequestC2S.ID, MsgCassetteSyncRequestC2S::deserialize);
+        var clipboardPull = registerS2CType(MsgPullClipboardS2C.ID, MsgPullClipboardS2C::deserialize);
+        registerC2SType(MsgPushClipboardC2S.ID, MsgPushClipboardC2S::deserialize);
+        var cassetteSync = registerS2CType(MsgCassetteSyncS2C.ID, MsgCassetteSyncS2C::deserialize);
+        registerC2SType(MsgCassetteRemoveC2S.ID, MsgCassetteRemoveC2S::deserialize);
+        registerC2SType(MsgCassetteSyncRequestC2S.ID, MsgCassetteSyncRequestC2S::deserialize);
 
         registerServerReceiver(MsgSplicingTableGetDataC2S.ID,
             (msg, server, player) -> MsgSplicingTableGetDataC2S.handle(player));
@@ -65,8 +71,12 @@ public class HexSpoonPacketHandler {
             (msg, server, player) -> MsgSplicingTableActionC2S.handle(player, (MsgSplicingTableActionC2S) msg));
         registerServerReceiver(MsgSplicingTableDrawPatternC2S.ID,
             (msg, server, player) -> MsgSplicingTableDrawPatternC2S.handle(player, (MsgSplicingTableDrawPatternC2S) msg));
-        registerServerReceiver(MsgPushClipboardC2S.ID,
-            (msg, server, player) -> MsgPushClipboardC2S.handle(player, (MsgPushClipboardC2S) msg));
+        registerServerReceiver(MsgPushClipboardC2S.ID, (msg, server, player) -> {
+            var push = (MsgPushClipboardC2S) msg;
+            if (allowClipboardPush(player, push)) {
+                MsgPushClipboardC2S.handle(player, push);
+            }
+        });
         registerServerReceiver(MsgCassetteRemoveC2S.ID,
             (msg, server, player) -> MsgCassetteRemoveC2S.handle(player, (MsgCassetteRemoveC2S) msg));
         registerServerReceiver(MsgCassetteSyncRequestC2S.ID,
@@ -78,6 +88,27 @@ public class HexSpoonPacketHandler {
             (msg, ctx) -> MsgSplicingTableNewDataS2C.handle((MsgSplicingTableNewDataS2C) msg));
         RECEIVERS.put(cassetteSync.id(),
             (msg, ctx) -> MsgCassetteSyncS2C.handle((MsgCassetteSyncS2C) msg));
+    }
+
+    // 剪贴板回传的保守限频与长度限制（隐私/防滥用加固）
+    private static final long CLIPBOARD_PUSH_COOLDOWN_MS = 250L;
+    private static final Map<ServerPlayer, Long> CLIPBOARD_PUSH_TIMES =
+        Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static boolean allowClipboardPush(ServerPlayer player, MsgPushClipboardC2S msg) {
+        int bytes = msg.code().getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > MsgPullClipboardS2C.MAX_CODE_LENGTH) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (CLIPBOARD_PUSH_TIMES) {
+            Long last = CLIPBOARD_PUSH_TIMES.get(player);
+            if (last != null && now - last < CLIPBOARD_PUSH_COOLDOWN_MS) {
+                return false;
+            }
+            CLIPBOARD_PUSH_TIMES.put(player, now);
+        }
+        return true;
     }
 
     private static final Map<Identifier, ClientReceiver> RECEIVERS = new HashMap<>();
@@ -94,6 +125,8 @@ public class HexSpoonPacketHandler {
             }
             registerClientReceiver(type, entry.getValue());
         }
+        // 切换服务器/断开连接时清理客户端卡带缓存
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> CassetteClientStorage.INSTANCE.clear());
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -117,12 +150,18 @@ public class HexSpoonPacketHandler {
         void receive(IMessage msg, MinecraftServer server, ServerPlayer player);
     }
 
-    private static <T extends IMessage> CustomPacketPayload.Type<HexPayload<T>> registerType(Identifier id,
+    private static <T extends IMessage> CustomPacketPayload.Type<HexPayload<T>> registerC2SType(Identifier id,
         Function<FriendlyByteBuf, T> decoder) {
         var type = new CustomPacketPayload.Type<HexPayload<T>>(id);
-        var codec = codec(type, decoder);
-        PayloadTypeRegistry.serverboundPlay().register(type, codec);
-        PayloadTypeRegistry.clientboundPlay().register(type, codec);
+        PayloadTypeRegistry.serverboundPlay().register(type, codec(type, decoder));
+        TYPES.put(id, (CustomPacketPayload.Type) type);
+        return type;
+    }
+
+    private static <T extends IMessage> CustomPacketPayload.Type<HexPayload<T>> registerS2CType(Identifier id,
+        Function<FriendlyByteBuf, T> decoder) {
+        var type = new CustomPacketPayload.Type<HexPayload<T>>(id);
+        PayloadTypeRegistry.clientboundPlay().register(type, codec(type, decoder));
         TYPES.put(id, (CustomPacketPayload.Type) type);
         return type;
     }

@@ -6,6 +6,7 @@ import at.petrak.hexcasting.api.casting.castables.SpellAction
 import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
 import at.petrak.hexcasting.api.casting.getBlockPos
 import at.petrak.hexcasting.api.casting.iota.Iota
+import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
 import com.mojang.datafixers.util.Either
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
@@ -30,6 +31,35 @@ object OpSetBlockString : SpellAction {
 
         env.assertVecInRange(pos.center)
 
+        // 按目标方块类型校验文本长度，超限在扣费前抛 mishap
+        when (val blockEntity = env.world.getBlockEntity(pos)) {
+            is SignBlockEntity -> {
+                val lines = signLines(stringOrList)
+                if (lines.size > SignText.LINES) {
+                    throw MishapInvalidIota.of(args[1], 0, "string.max_size", SignText.LINES, lines.size)
+                }
+                for (line in lines) {
+                    if (line.length > MAX_SIGN_LINE_LENGTH) {
+                        throw MishapInvalidIota.of(args[1], 0, "string.max_size", MAX_SIGN_LINE_LENGTH, line.length)
+                    }
+                }
+            }
+            is LecternBlockEntity -> {
+                val pages = bookPages(stringOrList)
+                if (pages.size > WritableBookContent.MAX_PAGES) {
+                    throw MishapInvalidIota.of(args[1], 0, "string.max_size", WritableBookContent.MAX_PAGES, pages.size)
+                }
+                for (page in pages) {
+                    if (page.length > WritableBookContent.PAGE_EDIT_LENGTH) {
+                        throw MishapInvalidIota.of(
+                            args[1], 0, "string.max_size", WritableBookContent.PAGE_EDIT_LENGTH, page.length
+                        )
+                    }
+                }
+            }
+            else -> {}
+        }
+
         return SpellAction.Result(
             Spell(pos, stringOrList),
             MoreIotasConfig.setBlockStringCost,
@@ -48,12 +78,7 @@ object OpSetBlockString : SpellAction {
                         return
                     }
 
-                    val lines = stringOrList.map(
-                        { string -> string.split("\n") },
-                        { list -> list.flatMap { it.split("\n") } },
-                    )
-
-                    blockEntity.setText(makeSignText(lines), true)
+                    blockEntity.setText(makeSignText(signLines(stringOrList)), true)
                 }
 
                 is LecternBlockEntity -> {
@@ -63,10 +88,7 @@ object OpSetBlockString : SpellAction {
                     }
 
                     val book = stack.copy()
-                    val pages = stringOrList.map(
-                        { string -> listOf(string) },
-                        { list -> list },
-                    )
+                    val pages = bookPages(stringOrList)
                     book.set(
                         DataComponents.WRITABLE_BOOK_CONTENT,
                         WritableBookContent(pages.map { Filterable.passThrough(it) })
@@ -92,4 +114,19 @@ object OpSetBlockString : SpellAction {
             return SignText(messages, messages.copyOf(), DyeColor.BLACK, false)
         }
     }
+
+    /** 告示牌单行文本上限（与服务端/客户端编辑限制保持一致）。 */
+    private const val MAX_SIGN_LINE_LENGTH = 384
+
+    private fun signLines(stringOrList: Either<String, List<String>>): List<String> =
+        stringOrList.map(
+            { string -> string.split("\n") },
+            { list -> list.flatMap { it.split("\n") } },
+        )
+
+    private fun bookPages(stringOrList: Either<String, List<String>>): List<String> =
+        stringOrList.map(
+            { string -> listOf(string) },
+            { list -> list },
+        )
 }

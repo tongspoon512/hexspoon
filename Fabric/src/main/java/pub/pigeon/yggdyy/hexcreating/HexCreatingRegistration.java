@@ -20,6 +20,7 @@ import java.util.function.BiConsumer;
  */
 public final class HexCreatingRegistration {
     private static final Map<Identifier, Item> BLOCK_ITEMS = new LinkedHashMap<>();
+    private static boolean initialized = false;
 
     private HexCreatingRegistration() {
     }
@@ -72,6 +73,11 @@ public final class HexCreatingRegistration {
     }
 
     public static void init() {
+        // 幂等保护：无论入口是 Compat.init 还是直接调用，都只初始化一次。
+        if (initialized) {
+            return;
+        }
+        initialized = true;
         // Create-specific wiring is installed here; this method runs only with Create present.
         HexCreatingCreateIntegration.init();
     }

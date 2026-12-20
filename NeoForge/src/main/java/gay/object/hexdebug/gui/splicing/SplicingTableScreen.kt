@@ -1,10 +1,12 @@
 package gay.`object`.hexdebug.gui.splicing
 
 import at.petrak.hexcasting.api.casting.iota.IotaType
+import at.petrak.hexcasting.api.misc.MediaConstants
 import dev.hexspoon.client.gui.HexSpoonSpellcastingScreen
 import dev.hexspoon.neoforge.network.HexSpoonNeoForgePacketHandler
 import com.mojang.blaze3d.platform.InputConstants
 import gay.`object`.hexdebug.HexDebug
+import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity
 import gay.`object`.hexdebug.networking.MsgSplicingTableActionC2S
 import gay.`object`.hexdebug.networking.MsgSplicingTableDrawPatternC2S
 import gay.`object`.hexdebug.networking.MsgSplicingTableNewDataS2C
@@ -16,6 +18,7 @@ import gay.`object`.hexdebug.splicing.SplicingTableAction
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Renderable
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -28,7 +31,10 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.player.Inventory
 import java.awt.Color
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.min
 
 /**
  * The splicing table GUI: shows the nine visible iotas, supports paging, selection and editing.
@@ -45,6 +51,8 @@ class SplicingTableScreen(
     private val viewStartIndex get() = menu.viewStartIndex
 
     private val hasStaffItem get() = menu.staffSlot.hasItem()
+    private val hasMediaItem get() = menu.mediaSlot.hasItem()
+    private val hasMediaForAction get() = menu.media >= SplicingTableBlockEntity.EDIT_MEDIA_COST
 
     private val guiSpellcasting = HexSpoonSpellcastingScreen(
         InteractionHand.MAIN_HAND, mutableListOf(), listOf(), null, 1
@@ -96,6 +104,7 @@ class SplicingTableScreen(
 
         addRenderableWidget(PageButton(leftPos + 4, topPos + 25, -1))
         addRenderableWidget(PageButton(leftPos + 178, topPos + 25, 1))
+        addRenderableWidget(MediaBar(menu, leftPos + 225, topPos + 169, 481, 328, 6, 16))
 
         addActionButton(67, 57, 18, 16, 256, 48, SplicingTableAction.NUDGE_LEFT)
         addActionButton(107, 57, 18, 16, 276, 48, SplicingTableAction.NUDGE_RIGHT)
@@ -141,6 +150,14 @@ class SplicingTableScreen(
 
         // main gui + right-hand media slot column
         blit(graphics, leftPos, topPos, 256, 128, imageWidth + 46, imageHeight)
+
+        // media slot background and "enough media" sparkles, matching upstream
+        if (!hasMediaItem) {
+            blit(graphics, leftPos + 205, topPos + 169, 461, 328, 16, 16)
+        }
+        if (hasMediaForAction) {
+            blit(graphics, leftPos + 193, topPos + 170, 449, 328, 10, 14)
+        }
 
         // staff grid + patterns (only when a staff is in the staff slot)
         if (hasStaffItem) {
@@ -254,12 +271,26 @@ class SplicingTableScreen(
                 if (event.isEscape()) guiSpellcasting.cancelDrawing() else guiSpellcasting.keyPressed(event)
                 return true
             }
-            // Ctrl+Space opens the pattern search on the mini staff grid.
-            if (event.hasControlDown() && event.key() == InputConstants.KEY_SPACE
-                && guiSpellcasting.keyPressed(event)
-            ) {
+            // 键盘绘制进行中：优先交给嵌入式网格处理（退格、字母、方向等）
+            if (guiSpellcasting.hasPatternInProgress()) {
+                if (guiSpellcasting.keyPressed(event)) return true
+                if (event.isEscape()) {
+                    guiSpellcasting.cancelDrawing()
+                    return true
+                }
+            }
+            if (!event.hasAltDown()) {
+                val action = KEYBINDS[KeyCombo(event.key(), event.hasControlDown(), event.hasShiftDown())]
+                if (action != null && canRun(action)) {
+                    runAction(action)
+                    return true
+                }
+            }
+            // 未处理的按键转发给嵌入式网格：Ctrl+Space 搜索、Ctrl+E 别名编辑、Q/W/E/A/D 键盘绘制
+            if (isStaffGridKey(event) && guiSpellcasting.keyPressed(event)) {
                 return true
             }
+            return super.keyPressed(event)
         }
 
         if (!event.hasAltDown()) {
@@ -270,6 +301,21 @@ class SplicingTableScreen(
             }
         }
         return super.keyPressed(event)
+    }
+
+    /** 判断按键是否属于嵌入式施法网格的快捷键（搜索、别名编辑、键盘绘制）。 */
+    private fun isStaffGridKey(event: KeyEvent): Boolean {
+        if (event.hasControlDown()) {
+            return event.key() == InputConstants.KEY_SPACE || event.key() == InputConstants.KEY_E
+        }
+        return when (event.key()) {
+            InputConstants.KEY_Q,
+            InputConstants.KEY_W,
+            InputConstants.KEY_E,
+            InputConstants.KEY_A,
+            InputConstants.KEY_D -> true
+            else -> false
+        }
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
@@ -558,6 +604,58 @@ class SplicingTableScreen(
         override fun onClick(event: MouseButtonEvent, doubleClick: Boolean) {
             val chosen = if (altAction != null && event.hasShiftDown()) altAction else action
             if (canRun(chosen)) runAction(chosen)
+        }
+
+        override fun updateWidgetNarration(output: NarrationElementOutput) {}
+    }
+
+    /** 媒质槽旁的竖直充能条，贴图取自 splicing_table.png 的 6x16 精灵。 */
+    inner class MediaBar(
+        menu: SplicingTableMenu,
+        x: Int,
+        y: Int,
+        private val uOffset: Int,
+        private val vOffset: Int,
+        width: Int,
+        height: Int,
+    ) : AbstractWidget(x, y, width, height, Component.empty()) {
+        private val media get() = menu.media
+        private val maxMedia get() = menu.mediaMax
+        private val fullness get() =
+            if (maxMedia > 0) (media.toDouble() / maxMedia).coerceIn(0.0, 1.0) else 0.0
+
+        override fun extractWidgetRenderState(
+            graphics: GuiGraphicsExtractor,
+            mouseX: Int,
+            mouseY: Int,
+            partialTick: Float,
+        ) {
+            if (media > 0 && maxMedia > 0) {
+                val visibleHeight = ceil(height * fullness).toInt().coerceIn(1, height)
+                val yOffset = height - visibleHeight
+                blit(graphics, x, y + yOffset, uOffset, vOffset + yOffset, width, visibleHeight)
+            }
+            updateTooltip()
+        }
+
+        private fun updateTooltip() {
+            if (maxMedia <= 0) {
+                setTooltip(null)
+                return
+            }
+            val amount = String.format(Locale.ROOT, "%.2f", media.toDouble() / MediaConstants.DUST_UNIT)
+            val max = String.format(Locale.ROOT, "%.2f", maxMedia.toDouble() / MediaConstants.DUST_UNIT)
+            val percent = min(100, (fullness * 100).toInt())
+            setTooltip(
+                Tooltip.create(
+                    Component.translatable(
+                        "hexcasting.tooltip.media_amount.advanced",
+                        amount,
+                        Component.translatable("hexcasting.tooltip.media", max),
+                        "$percent%",
+                    )
+                )
+            )
         }
 
         override fun updateWidgetNarration(output: NarrationElementOutput) {}

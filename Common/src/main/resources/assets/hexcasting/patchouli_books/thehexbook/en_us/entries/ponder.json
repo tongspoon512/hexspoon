@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.ponder.title",
   "icon": "hexcreating:thought_key/hexcasting_introduction",
   "category": "hexcasting:basics",

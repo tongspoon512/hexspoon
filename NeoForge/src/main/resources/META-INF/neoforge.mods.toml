@@ -15,6 +15,9 @@ config="hexspoon.mixins.json"
 [[mixins]]
 config="hexspoon.neoforge.mixins.json"
 
+[[mixins]]
+config="hexcreating.mixins.json"
+
 [[dependencies.hexspoon]]
 modId="neoforge"
 type="required"

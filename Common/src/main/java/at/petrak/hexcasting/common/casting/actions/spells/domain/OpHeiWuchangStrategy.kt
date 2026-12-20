@@ -25,12 +25,12 @@ object OpHeiWuchangStrategy : SpellAction {
         if (domain.ownerId != caster.uuid) {
             throw MishapBadLocation(domain.shape.center, "not_your_domain")
         }
-        return SpellAction.Result(Spell(area.domainId), 0, emptyList())
+        return SpellAction.Result(Spell(area.domainId, caster.uuid), 0, emptyList())
     }
 
-    private data class Spell(val id: UUID) : RenderedSpell {
+    private data class Spell(val id: UUID, val ownerId: UUID) : RenderedSpell {
         override fun cast(env: CastingEnvironment) {
-            AreaField.remove(this.id)
+            AreaField.remove(this.id, this.ownerId)
         }
     }
 }

@@ -56,7 +56,8 @@ public class DomainCastEnv extends CastingEnvironment {
         HexAPI.modLoc("cycle_variant"),
         HexAPI.modLoc("conjure_block"),
         HexAPI.modLoc("conjure_light"),
-        HexAPI.modLoc("edify"));
+        HexAPI.modLoc("edify"),
+        HexAPI.modLoc("bonemeal"));
 
     private final AreaField.DomainInstance domain;
     private final @Nullable ServerPlayer caster;

@@ -31,7 +31,12 @@ object OpSpawnBezierParticles : SpellAction {
         val p3 = args.getVec3(3, argc)
         val samples = args.getDouble(4, argc)
 
-        for (point in listOf(p0, p1, p2, p3)) env.assertVecInRange(point)
+        for (point in listOf(p0, p1, p2, p3)) {
+            if (!point.isFinite()) {
+                throw MishapBadLocation(point, "too_far")
+            }
+            env.assertVecInRange(point)
+        }
 
         val amount = samples.toInt()
         if (samples != amount.toDouble() || amount < 2 || amount > MAX_SAMPLES) {
@@ -49,8 +54,9 @@ object OpSpawnBezierParticles : SpellAction {
         }
         val particle = ParticleSpec.parse(particleIota, argc - 6)
 
-        // 基础消耗 0.01 紫水晶粉，每多一个粒子再加 0.0001 紫水晶粉
-        val cost = MediaConstants.DUST_UNIT / 100 + (amount - 1) * (MediaConstants.DUST_UNIT / 10_000)
+        // 与指南书一致：基础 1 紫水晶粉，每 8 个采样点再加 1 粉（向上取整）
+        val extraDust = ((amount - 1 + 7) / 8).toLong()
+        val cost = MediaConstants.DUST_UNIT * (1 + extraDust)
         return SpellAction.Result(
             Spell(p0, p1, p2, p3, amount, particle),
             cost,

@@ -14,6 +14,6 @@ class OpChatString(private val allChat: Boolean) : ConstMediaAction {
     override val argc = 0
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> =
-        IXplatAbstractions.INSTANCE.lastMessage(if (allChat) null else env.castingEntity as? Player)?.asActionResult
+        IXplatAbstractions.INSTANCE.lastMessage(env.castingEntity as? Player, allChat)?.asActionResult
             ?: "".asActionResult
 }

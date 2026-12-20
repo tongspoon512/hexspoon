@@ -13,6 +13,8 @@ object OpTypeEntity : ConstMediaAction {
     override val argc = 1
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
-        return args.getEntity(0, argc).type.asActionResult
+        val entity = args.getEntity(0, argc)
+        env.assertEntityInRange(entity)
+        return entity.type.asActionResult
     }
 }

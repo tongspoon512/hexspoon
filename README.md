@@ -7,7 +7,7 @@
 > 本体负责咒法的骨架，HexSpoon 负责往汤里加料。
 
 - 模组 ID：`hexspoon`
-- 版本：`0.1.0`
+- 版本：`0.1.5`
 - 环境：客户端 + 服务端（键盘施法界面等部分内容仅客户端）
 - 许可：MIT
 
@@ -140,8 +140,24 @@ cd ../hexspoon && ./gradlew :Fabric:jar :NeoForge:jar
 
 产物：
 
-- `Fabric/build/libs/hexspoon-fabric-26.1.2-0.1.0.jar`
-- `NeoForge/build/libs/hexspoon-neoforge-26.1.2-0.1.0.jar`
+- `Fabric/build/libs/hexspoon-fabric-26.1.2-0.1.5.jar`
+- `NeoForge/build/libs/hexspoon-neoforge-26.1.2-0.1.5.jar`
+
+### NeoForge 离线构建前置
+
+NeoForge 模块默认复用本机 Minecraft 实例的 NeoForge 26.1.2.85 依赖（`~/instances/`），不联网拉取官方 NeoForge 构件；缺少对应文件时可通过 Gradle 属性覆盖路径（写在 `gradle.properties` 或命令行 `-P`）：
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `neoForgeLocalPatchedJar` | `~/instances/libraries/net/neoforged/minecraft-client-patched/26.1.2.85/minecraft-client-patched-26.1.2.85.jar` | NeoForge 补丁后的 Minecraft 客户端 jar |
+| `neoForgeLocalMcJar` | 回退为 `~/instances/versions/26.1.2-NeoForge/26.1.2-NeoForge.jar` | 未找到补丁 jar 时使用的合并 Minecraft jar |
+| `neoForgeLocalUniversalJar` | `~/instances/libraries/net/neoforged/neoforge/26.1.2.85/neoforge-26.1.2.85-universal.jar` | NeoForge 通用 jar |
+| `neoForgeLocalLibraries` | `~/instances/libraries` | 依赖库根目录 |
+| `neoForgeLocalVersionJson` | `~/instances/versions/26.1.2-NeoForge/26.1.2-NeoForge.json` | 版本清单（用于解析依赖库列表） |
+| `kotlinForForgeJar` | `~/instances/versions/26.1.2-NeoForge/mods/kotlinforforge-6.5.0-all.jar`（缺失时自动匹配同目录 `kotlinforforge-*-all.jar`） | Kotlin for Forge |
+| `createNeoForgeJar` | `~/instances/versions/26.1.2-NeoForge/mods/create-adapted-26.1.2-1.31-public-external-assets.jar`（缺失时自动匹配同目录 `create-adapted-*.jar`） | Create: Adapted（可选） |
+
+> 该离线方式暂未替换为官方 NeoForge Gradle 插件/仓库依赖；若需在无本机实例的环境构建，请先提供上述属性指向的 jar 文件。
 
 ## 目录结构
 

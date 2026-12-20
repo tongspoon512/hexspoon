@@ -46,6 +46,14 @@ public record MsgPushClipboardC2S(String code, @Nullable String rename, int mode
         if (msg.mode() < 0 || msg.mode() > MsgPullClipboardS2C.MODE_ANGLES) {
             return;
         }
+        // 服务端再次校验长度上限，不信任客户端发来的数据
+        if (msg.code() == null
+            || msg.code().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MsgPullClipboardS2C.MAX_CODE_LENGTH) {
+            return;
+        }
+        if (msg.rename() != null && msg.rename().length() > 256) {
+            return;
+        }
         HexParseCommand.applyCode(sender, msg.code(), msg.rename());
     }
 }

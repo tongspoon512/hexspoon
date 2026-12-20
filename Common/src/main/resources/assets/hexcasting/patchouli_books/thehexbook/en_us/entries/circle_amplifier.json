@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.circle_amplifier.title",
   "icon": "hexcreating:circle_amplifier",
   "category": "hexcasting:items",

@@ -6,12 +6,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities;
+import pub.pigeon.yggdyy.hexcreating.items.HexCreatingItems;
 
 public class BoardBlockEntity extends HexBlockEntity implements Container {
     public static final int SLOTS = 16;
@@ -28,7 +32,39 @@ public class BoardBlockEntity extends HexBlockEntity implements Container {
     }
 
     public void setSquare(int slot, ItemStack stack) {
-        this.squares.set(slot, stack.getCount() > 1 ? stack.copyWithCount(1) : stack);
+        if (!stack.isEmpty() && !stack.is(HexCreatingItems.SQUARE)) {
+            this.dropExtra(stack.copy());
+            this.squares.set(slot, ItemStack.EMPTY);
+            this.sync();
+            return;
+        }
+        ItemStack single = stack.getCount() > 1 ? stack.copyWithCount(1) : stack;
+        if (stack.getCount() > 1) {
+            this.dropExtra(stack.copyWithCount(stack.getCount() - 1));
+        }
+        this.squares.set(slot, single);
+        this.sync();
+    }
+
+    private void dropExtra(ItemStack extra) {
+        if (extra.isEmpty() || !(this.level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        Vec3 center = this.getBlockPos().getCenter();
+        serverLevel.addFreshEntity(new ItemEntity(serverLevel, center.x, center.y, center.z, extra));
+    }
+
+    /**
+     * 掉落板上全部活字并清空槽位；用于方块被破坏、爆炸或活塞移动时。
+     */
+    public void dropAllSquares() {
+        for (int i = 0; i < SLOTS; i++) {
+            ItemStack stack = this.squares.get(i);
+            if (!stack.isEmpty()) {
+                this.dropExtra(stack.copy());
+                this.squares.set(i, ItemStack.EMPTY);
+            }
+        }
         this.sync();
     }
 
@@ -97,18 +133,44 @@ public class BoardBlockEntity extends HexBlockEntity implements Container {
 
     @Override
     public void setItem(int slot, ItemStack stack) {
-        this.squares.set(slot, stack);
+        if (!stack.isEmpty() && !stack.is(HexCreatingItems.SQUARE)) {
+            this.dropExtra(stack.copy());
+            this.squares.set(slot, ItemStack.EMPTY);
+            this.sync();
+            return;
+        }
+        if (stack.getCount() > 1) {
+            this.dropExtra(stack.copyWithCount(stack.getCount() - 1));
+            this.squares.set(slot, stack.copyWithCount(1));
+        } else {
+            this.squares.set(slot, stack);
+        }
         this.sync();
     }
 
     @Override
+    public int getMaxStackSize() {
+        return 1;
+    }
+
+    @Override
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+        return stack.is(HexCreatingItems.SQUARE);
+    }
+
+    @Override
     public boolean stillValid(Player player) {
-        return false;
+        if (this.level == null) {
+            return false;
+        }
+        return player.distanceToSqr(this.getBlockPos().getCenter()) <= 64.0;
     }
 
     @Override
     public void clearContent() {
-        this.squares.clear();
+        for (int i = 0; i < SLOTS; i++) {
+            this.squares.set(i, ItemStack.EMPTY);
+        }
         this.sync();
     }
 }

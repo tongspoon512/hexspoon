@@ -36,12 +36,17 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
     private static final String TARGET_IOTA_KEY = "target_iota";
     /** 每个 iota 的基础工作量：32 RPM 下约 1 秒完成；转速越高越快。 */
     private static final long BASE_WORK_TICKS = 32L * 20L;
+    /** 进度按 1/100 RPM 为单位累积，避免低转速被取整成 1 而跳过真实速度。 */
+    private static final long PROGRESS_SCALE = 100L;
 
     private final IotaReaderBlockEntity reader;
     private long needReadTime;
     private long haveReadTime;
     @Nullable
     private Iota targetIota;
+    // 保留原始序列化标签：客户端无法用 ServerLevel 反序列化，同时供加载时 level 尚未赋值的情况延迟解析。
+    @Nullable
+    private CompoundTag targetIotaTag;
 
     public IotaReadBehaviour(IotaReaderBlockEntity be) {
         super(be);
@@ -52,7 +57,27 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
 
     @Nullable
     public Iota getTargetIota() {
+        this.resolvePendingTarget();
         return this.targetIota;
+    }
+
+    @Nullable
+    public CompoundTag getTargetIotaTag() {
+        if (this.targetIota != null) {
+            return IotaType.serialize(this.targetIota);
+        }
+        return this.targetIotaTag;
+    }
+
+    private void resolvePendingTarget() {
+        if (this.targetIota != null || this.targetIotaTag == null) {
+            return;
+        }
+        if (this.reader.getLevel() instanceof ServerLevel serverLevel) {
+            CompoundTag saved = this.targetIotaTag;
+            this.targetIotaTag = null;
+            this.targetIota = IotaType.deserialize(saved, serverLevel);
+        }
     }
 
     private ProcessingResult itemEnter(TransportedItemStack transported,
@@ -71,8 +96,9 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
                 return ProcessingResult.PASS;
             }
             this.targetIota = list.size() == 1 ? list.get(0) : new ListIota(list);
+            this.targetIotaTag = IotaType.serialize(this.targetIota);
             this.haveReadTime = 0L;
-            this.needReadTime = BASE_WORK_TICKS * this.targetIota.size();
+            this.needReadTime = BASE_WORK_TICKS * this.targetIota.size() * PROGRESS_SCALE;
             level.playSound(null, this.reader.getBlockPos(), HexSounds.CAST_HERMES, SoundSource.BLOCKS, 1f, 1f);
             this.reader.sync();
             return ProcessingResult.HOLD;
@@ -83,8 +109,9 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
                 return ProcessingResult.PASS;
             }
             this.targetIota = iota;
+            this.targetIotaTag = IotaType.serialize(this.targetIota);
             this.haveReadTime = 0L;
-            this.needReadTime = BASE_WORK_TICKS * this.targetIota.size();
+            this.needReadTime = BASE_WORK_TICKS * this.targetIota.size() * PROGRESS_SCALE;
             level.playSound(null, this.reader.getBlockPos(), HexSounds.CAST_THOTH, SoundSource.BLOCKS, 1f, 1f);
             this.reader.sync();
             return ProcessingResult.HOLD;
@@ -98,6 +125,7 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
         if (level == null) {
             return ProcessingResult.PASS;
         }
+        this.resolvePendingTarget();
         if (this.targetIota == null) {
             return ProcessingResult.PASS;
         }
@@ -107,7 +135,7 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
             return ProcessingResult.HOLD;
         }
         // 进度随转速线性增长：转速越高，读取越快。
-        this.haveReadTime += Math.max(1L, Math.round(speed));
+        this.haveReadTime += Math.max(1L, Math.round(speed * PROGRESS_SCALE));
         if (this.haveReadTime < this.needReadTime) {
             this.spawnWorkingParticles();
             this.reader.sync();
@@ -126,6 +154,7 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
         this.haveReadTime = 0L;
         this.needReadTime = 0L;
         this.targetIota = null;
+        this.targetIotaTag = null;
         this.reader.sync();
         return ProcessingResult.PASS;
     }
@@ -150,9 +179,9 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
         this.haveReadTime = tag.getLongOr(HAVE_READ_TIME_KEY, 0L);
         this.needReadTime = tag.getLongOr(NEED_READ_TIME_KEY, 0L);
         this.targetIota = null;
-        if (!clientPacket && this.reader.getLevel() instanceof ServerLevel serverLevel) {
-            tag.getCompound(TARGET_IOTA_KEY)
-                .ifPresent(saved -> this.targetIota = IotaType.deserialize(saved, serverLevel));
+        this.targetIotaTag = tag.getCompound(TARGET_IOTA_KEY).map(CompoundTag::copy).orElse(null);
+        if (!clientPacket) {
+            this.resolvePendingTarget();
         }
     }
 
@@ -162,8 +191,11 @@ public class IotaReadBehaviour extends BeltProcessingBehaviour {
         CompoundTag tag = new CompoundTag();
         tag.putLong(HAVE_READ_TIME_KEY, this.haveReadTime);
         tag.putLong(NEED_READ_TIME_KEY, this.needReadTime);
-        if (!clientPacket && this.targetIota != null) {
+        // 客户端也需要标签来做显示（无需 ServerLevel 反序列化）。
+        if (this.targetIota != null) {
             tag.put(TARGET_IOTA_KEY, IotaType.serialize(this.targetIota));
+        } else if (this.targetIotaTag != null) {
+            tag.put(TARGET_IOTA_KEY, this.targetIotaTag.copy());
         }
         output.store(TAG_KEY, CompoundTag.CODEC, tag);
     }

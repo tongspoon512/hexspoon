@@ -503,7 +503,10 @@ class HexSpoonSpellcastingScreen constructor(
 
         mouseHandler.accumulatedScroll -= accumulation.toDouble()
 
-        ShiftScrollListener.onScroll(pDelta, false)
+        // 嵌入式网格（剪接台）不得翻动手中法术书
+        if (this.patternSink == null) {
+            ShiftScrollListener.onScroll(pDelta, false)
+        }
 
         return true
     }
@@ -873,7 +876,7 @@ class HexSpoonSpellcastingScreen constructor(
         super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick)
 
         this.ambianceSoundInstance?.mousePosX = pMouseX / this.width.toDouble()
-        this.ambianceSoundInstance?.mousePosY = pMouseX / this.width.toDouble()
+        this.ambianceSoundInstance?.mousePosY = pMouseY / this.height.toDouble()
 
         // The GUI's pose is a 2D affine transform; pattern geometry is already in screen pixels, so the
         // mesh transform stays identity and the render state picks up the pose itself.

@@ -1,6 +1,7 @@
 package miyucomics.hexcassettes.data
 
 import dev.hexspoon.fabric.network.HexSpoonPacketHandler
+import miyucomics.hexcassettes.HexCassettes
 import miyucomics.hexcassettes.network.MsgCassetteSyncS2C
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerPlayer
@@ -28,6 +29,8 @@ class CassetteState {
      * 每 tick 递减所有排队项的延迟；归零的立即施放并释放槽位。
      */
     fun tick(player: ServerPlayer) {
+        // 死亡等待重生期间不再推进/施放队列
+        if (player.isDeadOrDying) return
         if (hexes.isNotEmpty()) {
             for (queued in hexes.values) {
                 queued.delay -= 1
@@ -38,11 +41,11 @@ class CassetteState {
                 .map { it.key to it.value }
 
             for ((key, queued) in expired) {
-                // 咒术可能在同一 tick 重新排入同一个标签，因此先移除再施放
+                // 咒术可能在同一 tick 重新排入或被取消，只有仍指向同一对象时才施放
                 if (hexes[key] === queued) {
                     hexes.remove(key)
+                    queued.cast(player, key)
                 }
-                queued.cast(player, key)
             }
         }
 
@@ -51,6 +54,16 @@ class CassetteState {
             previousActiveSlots = activeSlots
             sync(player)
         }
+    }
+
+    /** 从旧玩家状态复制槽位；非死亡重生（如末地返回）时保留排队咒术。 */
+    fun copyFrom(other: CassetteState, preserveQueue: Boolean) {
+        owned = other.owned
+        hexes.clear()
+        if (preserveQueue) {
+            hexes.putAll(other.hexes)
+        }
+        previousActiveSlots = emptySet()
     }
 
     fun serialize(): CompoundTag {
@@ -71,6 +84,8 @@ class CassetteState {
 
         val queuedTag = tag.getCompoundOrEmpty("hexes")
         for (key in queuedTag.keySet()) {
+            // 丢弃超过网络标签上限的异常键，避免同步序列化失败
+            if (key.toByteArray(Charsets.UTF_8).size > HexCassettes.MAX_LABEL_BYTES) continue
             hexes[key] = QueuedHex.deserialize(queuedTag.getCompoundOrEmpty(key))
         }
     }

@@ -10,6 +10,9 @@ import net.minecraft.resources.Identifier
 object HexCassettes {
     const val MOD_ID: String = "hexcassettes"
 
+    /** 卡带标签的 UTF-8 字节上限，与 FriendlyByteBuf.writeUtf 的默认上限一致。 */
+    const val MAX_LABEL_BYTES: Int = 32767
+
     @JvmStatic
     fun id(path: String): Identifier = Identifier.fromNamespaceAndPath(MOD_ID, path)
 }

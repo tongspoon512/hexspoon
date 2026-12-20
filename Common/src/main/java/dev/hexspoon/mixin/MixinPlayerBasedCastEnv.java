@@ -41,7 +41,9 @@ public abstract class MixinPlayerBasedCastEnv {
         }
     }
 
-    @ModifyVariable(method = "extractMediaFromInventory", at = @At("HEAD"), index = 2, argsOnly = true)
+    // 目标方法签名为 (long costLeft, boolean allowOvercast, boolean simulate)；
+    // 实例方法 this 占槽位 0，long 占 1-2，allowOvercast 位于槽位 3。
+    @ModifyVariable(method = "extractMediaFromInventory", at = @At("HEAD"), index = 3, argsOnly = true)
     private boolean hexspoon$sawBlocksOvercast(boolean allowOvercast) {
         // isEnlightened 声明在父类 CastingEnvironment 上，Mixin 无法 @Shadow 继承方法，故直接转型调用
         if (!allowOvercast || !((CastingEnvironment) (Object) this).isEnlightened()) {

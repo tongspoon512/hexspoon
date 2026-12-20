@@ -1,9 +1,11 @@
 package pub.pigeon.yggdyy.hexcreating.blocks.circle_amplifier;
 
 import at.petrak.hexcasting.api.casting.circles.ICircleComponent;
+import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities;
 import at.petrak.hexcasting.api.casting.eval.env.CircleCastEnv;
 import at.petrak.hexcasting.api.casting.eval.vm.CastingImage;
 import com.zurrtum.create.content.kinetics.base.DirectionalKineticBlock;
+import com.zurrtum.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -11,7 +13,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -24,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.EnumSet;
 import java.util.List;
 
-public class CircleAmplifierBlock extends DirectionalKineticBlock implements ICircleComponent, net.minecraft.world.level.block.EntityBlock {
+public class CircleAmplifierBlock extends DirectionalKineticBlock implements ICircleComponent, IBE<CircleAmplifierBlockEntity> {
     public static final BooleanProperty ENERGIZED = BooleanProperty.create("energized");
 
     public CircleAmplifierBlock(Properties properties) {
@@ -40,10 +42,14 @@ public class CircleAmplifierBlock extends DirectionalKineticBlock implements ICi
         builder.add(ENERGIZED);
     }
 
-    @Nullable
     @Override
-    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new CircleAmplifierBlockEntity(pos, state);
+    public Class<CircleAmplifierBlockEntity> getBlockEntityClass() {
+        return CircleAmplifierBlockEntity.class;
+    }
+
+    @Override
+    public BlockEntityType<? extends CircleAmplifierBlockEntity> getBlockEntityType() {
+        return HexCreatingBlockEntities.CIRCLE_AMPLIFIER;
     }
 
     @Override

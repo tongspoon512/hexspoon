@@ -139,18 +139,12 @@ public class BoardBlock extends Block implements EntityBlock, IWrenchable {
     }
 
     @Override
-    public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state,
-        @Nullable BlockEntity blockEntity, ItemStack tool) {
-        super.playerDestroy(level, player, pos, state, blockEntity, tool);
-        if (!level.isClientSide() && blockEntity instanceof BoardBlockEntity board) {
-            for (int i = 0; i < BoardBlockEntity.SLOTS; i++) {
-                ItemStack stack = board.getSquare(i);
-                if (!stack.isEmpty()) {
-                    Vec3 center = pos.getCenter();
-                    level.addFreshEntity(new ItemEntity(level, center.x, center.y, center.z, stack.copy()));
-                }
-            }
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        // 玩家破坏、爆炸、活塞移除都会经过这里，统一掉落板上活字，避免只处理玩家破坏。
+        if (level.getBlockEntity(pos) instanceof BoardBlockEntity board) {
+            board.dropAllSquares();
         }
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 
     public static ItemStack iotaToSquare(Iota iota) {

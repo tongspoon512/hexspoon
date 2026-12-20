@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.operations.title",
   "icon": "create:blaze_burner",
   "category": "hexcasting:patterns",

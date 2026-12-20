@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "hexcreating:circle_inputer",
+    "hexcreating:circle_outputer",
+    "hexcreating:circle_amplifier",
+    "hexcreating:train_gate_frame",
+    "hexcreating:train_gate_core",
+    "hexcreating:iota_reader",
+    "hexcreating:iota_writer",
+    "hexcreating:iota_wire_connector",
+    "hexcreating:iota_pack_observer",
+    "hexcreating:analytical_engine_controller",
+    "hexcreating:analytical_engine_alu",
+    "hexcreating:analytical_engine_kinetic_interface",
+    "hexcreating:domain_core"
+  ]
+}

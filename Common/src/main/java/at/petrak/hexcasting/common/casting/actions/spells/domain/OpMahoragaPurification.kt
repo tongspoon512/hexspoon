@@ -16,6 +16,8 @@ object OpMahoragaPurification : ConstMediaAction {
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val point = args.getVec3(0, this.argc)
+        // 查询点必须在施法范围内
+        env.assertVecInRange(point)
         val level = env.world as? ServerLevel
             ?: throw MishapBadLocation(point, "no_domain")
         val domain = AreaField.findContaining(level, point)

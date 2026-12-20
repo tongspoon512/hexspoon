@@ -150,13 +150,22 @@ object OpTranspose : SpellAction {
                 }
             }
 
-            // 先交换方块状态，再恢复方块实体数据（容器内容不会丢失）
+            // 两阶段写入并通知邻接方块与客户端，同时抑制替换容器时的掉落物
+            val updateFlags = Block.UPDATE_ALL or Block.UPDATE_SUPPRESS_DROPS
             index = 0
             for (x in 0 until this.a.sizeX) {
                 for (y in 0 until this.a.sizeY) {
                     for (z in 0 until this.a.sizeZ) {
-                        this.level.setBlock(this.b.pos(x, y, z), statesA[index]!!, Block.UPDATE_CLIENTS)
-                        this.level.setBlock(this.a.pos(x, y, z), statesB[index]!!, Block.UPDATE_CLIENTS)
+                        this.level.setBlock(this.b.pos(x, y, z), statesA[index]!!, updateFlags)
+                        index++
+                    }
+                }
+            }
+            index = 0
+            for (x in 0 until this.a.sizeX) {
+                for (y in 0 until this.a.sizeY) {
+                    for (z in 0 until this.a.sizeZ) {
+                        this.level.setBlock(this.a.pos(x, y, z), statesB[index]!!, updateFlags)
                         index++
                     }
                 }

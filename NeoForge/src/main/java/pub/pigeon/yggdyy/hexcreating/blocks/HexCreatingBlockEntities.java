@@ -88,6 +88,15 @@ public final class HexCreatingBlockEntities {
         TYPES.forEach((id, type) -> r.accept(type, id));
     }
 
+    /**
+     * 26.1 的流体能力走 ResourceHandler。不在这里登记的话，Create 的管道/注液器找不到
+     * 领域咒核的罐体，液态媒质只能靠右键倒桶，管道注入完全无效。
+     */
+    public static void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.Fluid.BLOCK,
+            DOMAIN_CORE, (be, side) -> be.getTankHandler());
+    }
+
     private static <T extends net.minecraft.world.level.block.entity.BlockEntity> BlockEntityType<T> register(
         String name, java.util.function.BiFunction<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState, T> supplier,
         Block... blocks) {

@@ -9,6 +9,7 @@ import at.petrak.hexcasting.api.casting.iota.IotaType
 import at.petrak.hexcasting.api.casting.iota.ListIota
 import at.petrak.hexcasting.api.casting.iota.PatternIota
 import at.petrak.hexcasting.api.casting.math.HexPattern
+import at.petrak.hexcasting.api.misc.MediaConstants
 import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.xplat.IXplatAbstractions
 import gay.`object`.hexdebug.HexDebug
@@ -48,6 +49,14 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     private val stacks: NonNullList<ItemStack> = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY)
     val containerData = SimpleContainerData(DATA_SIZE)
     private val undoStack = UndoStack()
+    // 记录槽位中物品对象的身份，用于区分“更换承载物”和“原地改写内容”
+    private var lastListStack: ItemStack? = null
+    private var lastClipboardStack: ItemStack? = null
+
+    init {
+        // 默认不选中任何元素，避免初始全 0 被解析成 Range(0, 0)
+        setSelection(null)
+    }
 
     val listHolder: ADIotaHolder? get() = IXplatAbstractions.INSTANCE.findDataHolder(getItem(LIST_SLOT))
     val clipboardHolder: ADIotaHolder? get() = IXplatAbstractions.INSTANCE.findDataHolder(getItem(CLIPBOARD_SLOT))
@@ -67,6 +76,21 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
 
     private fun setViewStartIndex(value: Int) {
         containerData.set(VIEW_START_INDEX, value)
+    }
+
+    /** 把媒质槽当前可提供的媒质量同步到容器数据，供客户端充能条显示。 */
+    private fun updateMediaData() {
+        val media = HexAPI.instance().findMediaHolder(getItem(MEDIA_SLOT))
+            ?.withdrawMedia(-1, true)?.coerceAtLeast(0L) ?: 0L
+        // ContainerData 按 16 位同步，用 4 个槽保存一个 long
+        for (i in 0 until 4) {
+            containerData.set(MEDIA_0 + i, ((media ushr (i * 16)) and 0xFFFFL).toInt())
+        }
+    }
+
+    override fun setChanged() {
+        super.setChanged()
+        updateMediaData()
     }
 
     // ---------------------------------------------------------------- client view
@@ -147,7 +171,15 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun onListStackChanged() {
-        if (getItem(LIST_SLOT).isEmpty) {
+        val stack = getItem(LIST_SLOT)
+        if (stack !== lastListStack) {
+            // 列表承载物被替换：旧撤销记录不再适用，清空并重置选区
+            lastListStack = stack
+            undoStack.clear()
+            setSelection(null)
+            setViewStartIndex(0)
+        }
+        if (stack.isEmpty) {
             undoStack.clear()
             setSelection(null)
             setViewStartIndex(0)
@@ -157,16 +189,36 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun onClipboardStackChanged() {
-        if (getItem(CLIPBOARD_SLOT).isEmpty) {
-            undoStack.stack.apply {
-                val newStack = mapNotNull { entry ->
-                    entry.copy(clipboard = Option.None()).takeIf { it.isNotEmpty }
-                }
-                clear()
-                addAll(newStack)
-                undoStack.index = min(undoStack.index, lastIndex)
-            }
+        val stack = getItem(CLIPBOARD_SLOT)
+        if (stack === lastClipboardStack) return
+        lastClipboardStack = stack
+        // 剪贴板承载物变化：丢弃撤销条目中的剪贴板状态，并按原条目位置重建索引
+        val oldEntries = undoStack.stack.toList()
+        val oldIndex = undoStack.index
+        val mapped = oldEntries.map { entry ->
+            entry to entry.copy(clipboard = Option.None()).takeIf { it.isNotEmpty }
         }
+        val newEntries = mapped.mapNotNull { it.second }
+        val oldCurrent = mapped.getOrNull(oldIndex)?.first
+        val newIndex = if (oldCurrent == null) {
+            -1
+        } else {
+            var position = -1
+            var newPosition = 0
+            for ((old, new) in mapped) {
+                if (new != null) {
+                    if (old === oldCurrent) {
+                        position = newPosition
+                        break
+                    }
+                    newPosition++
+                }
+            }
+            if (position >= 0) position else min(oldIndex, newEntries.lastIndex)
+        }
+        undoStack.stack.clear()
+        undoStack.stack.addAll(newEntries)
+        undoStack.index = if (newEntries.isEmpty()) -1 else newIndex.coerceIn(0, newEntries.lastIndex)
     }
 
     // ---------------------------------------------------------------- actions
@@ -174,8 +226,30 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     fun runAction(action: SplicingTableAction, player: ServerPlayer?) {
         val data = getData(player) ?: return
         clampView(data.list)
-        setupUndoStack(data)
-        convertAndRun(action.value, data)
+        // clampView 可能清除越界选区，需要同步给本次操作的数据对象
+        data.selection = selection
+        action.value.execute(
+            data,
+            beforeRun = {
+                if (action.value.consumesMedia && !tryConsumeMedia(player)) {
+                    false
+                } else {
+                    setupUndoStack(data)
+                    true
+                }
+            },
+            afterRun = ::postRunAction,
+        )
+    }
+
+    /** 从媒质槽支付一次编辑开销；创造模式豁免，媒质不足返回 false。 */
+    private fun tryConsumeMedia(player: ServerPlayer?): Boolean {
+        if (player?.isCreative == true) return true
+        val holder = HexAPI.instance().findMediaHolder(getItem(MEDIA_SLOT)) ?: return false
+        if (holder.withdrawMedia(EDIT_MEDIA_COST, true) < EDIT_MEDIA_COST) return false
+        holder.withdrawMedia(EDIT_MEDIA_COST, false)
+        setChanged()
+        return true
     }
 
     private fun getData(player: ServerPlayer?): SplicingTableData? {
@@ -218,9 +292,13 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
 
     /** Called when a pattern is drawn in the embedded staff grid; writes it at the current selection. */
     fun drawPattern(player: ServerPlayer?, pattern: HexPattern): ResolvedPatternType {
+        // 服务端校验法杖槽，避免伪造的绘制包绕过法杖要求
+        if (!isValidStaff(getItem(STAFF_SLOT))) return ResolvedPatternType.ERRORED
+        // 先按当前列表裁剪选区，再构造数据对象，保证选区一定在范围内
+        clampView(getList())
         val data = getData(player)?.let { ReadWriteList.convertOrNull(it) }
             ?: return ResolvedPatternType.ERRORED
-        clampView(data.list)
+        if (!tryConsumeMedia(player)) return ResolvedPatternType.ERRORED
         setupUndoStack(data)
         val result = drawPattern(pattern, data)
         postRunAction(data)
@@ -287,13 +365,20 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
             stack.count = maxStackSize
         }
         setChanged()
-        if (index == LIST_SLOT) {
-            onListStackChanged()
+        when (index) {
+            LIST_SLOT -> onListStackChanged()
+            CLIPBOARD_SLOT -> onClipboardStackChanged()
         }
     }
 
     override fun clearContent() {
-        stacks.clear()
+        // 逐槽置空，保持容器大小不变，避免后续 getItem 越界
+        for (index in 0 until SLOT_COUNT) {
+            stacks[index] = ItemStack.EMPTY
+        }
+        setChanged()
+        onListStackChanged()
+        onClipboardStackChanged()
     }
 
     override fun canPlaceItem(index: Int, stack: ItemStack): Boolean = when (index) {
@@ -329,6 +414,9 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         ContainerHelper.loadAllItems(input, stacks)
+        // 记录加载后的物品身份，避免首次原地编辑被误判为更换承载物
+        lastListStack = getItem(LIST_SLOT)
+        lastClipboardStack = getItem(CLIPBOARD_SLOT)
         setSelection(
             Selection.fromRawIndices(
                 input.getIntOr("selectionFrom", -1),
@@ -336,6 +424,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
             )
         )
         setViewStartIndex(input.getIntOr("viewStartIndex", 0))
+        updateMediaData()
     }
 
     companion object {
@@ -345,10 +434,17 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
         const val STAFF_SLOT = 3
         const val SLOT_COUNT = 4
 
+        const val MEDIA_0 = 3
         const val SELECTION_FROM = 0
         const val SELECTION_TO = 1
         const val VIEW_START_INDEX = 2
-        const val DATA_SIZE = 3
+        const val DATA_SIZE = 7
+
+        /** 每次编辑从媒质槽消耗的媒质量（0.01 粉）。 */
+        val EDIT_MEDIA_COST: Long = MediaConstants.DUST_UNIT / 100
+
+        /** 充能条满格对应的媒质量，与上游剪接台默认上限一致。 */
+        val MAX_MEDIA: Long = MediaConstants.CRYSTAL_UNIT
 
         fun isValidList(stack: ItemStack): Boolean =
             !stack.isEmpty && IXplatAbstractions.INSTANCE.findDataHolder(stack) != null

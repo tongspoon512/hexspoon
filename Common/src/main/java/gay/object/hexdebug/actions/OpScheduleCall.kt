@@ -23,7 +23,8 @@ import gay.`object`.hexdebug.ext.SilencedCastingEnv
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import java.util.ArrayDeque
-import java.util.WeakHashMap
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 private const val USELESS_CALL_THRESHOLD = 10
 private const val MAX_CALL_THRESHOLD = 100000
@@ -51,7 +52,8 @@ object OpScheduleCall : ConstMediaAction {
         }
     }
 
-    private class TaskPool(val key: Any?) {
+    /** 任务池不再持有键的强引用，键统一由外部 UUID 映射管理，避免 WeakHashMap 无法回收。 */
+    private class TaskPool {
         val queue = ArrayDeque<Task>()
 
         fun cancel(): Boolean {
@@ -95,10 +97,11 @@ object OpScheduleCall : ConstMediaAction {
         }
     }
 
-    private val TaskMap = WeakHashMap<Any?, TaskPool>()
+    /** 使用 UUID 作键：玩家用自身 UUID，法术环按维度与核心位置派生稳定 UUID。 */
+    private val TaskMap = ConcurrentHashMap<UUID, TaskPool>()
 
-    // 26.1 no longer exposes the current CastingImage to execute(), so remember it in operate().
-    private lateinit var myImage: CastingImage
+    // 26.1 no longer exposes the current CastingImage to execute(), so remember it per thread in operate().
+    private val currentImage = ThreadLocal<CastingImage?>()
 
     override val argc = 2
 
@@ -107,8 +110,12 @@ object OpScheduleCall : ConstMediaAction {
         image: CastingImage,
         continuation: SpellContinuation,
     ): OperationResult {
-        myImage = image
-        return super.operate(env, image, continuation)
+        currentImage.set(image)
+        try {
+            return super.operate(env, image, continuation)
+        } finally {
+            currentImage.remove()
+        }
     }
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
@@ -118,14 +125,15 @@ object OpScheduleCall : ConstMediaAction {
 
         val tickThisExec = env.world.server.tickCount
         val key = pickKeyFrom(env)
+            ?: throw MishapInternalException(IllegalStateException("no caster or circle key"))
         val code = args[0].let { topIota ->
             if (topIota is ListIota) topIota.list
             else if (topIota.executable()) SpellList.LList(listOf(topIota))
             else throw MishapInvalidIota.of(topIota, 0, "evaluatable")
         }
         val delay = args.getInt(1)
-        val ravenDataATM = myImage.userData.getCompound(HexAPI.RAVENMIND_USERDATA).orElse(null)
-        val taskPool = TaskMap.computeIfAbsent(key, ::TaskPool)
+        val ravenDataATM = currentImage.get()?.userData?.getCompound(HexAPI.RAVENMIND_USERDATA)?.orElse(null)
+        val taskPool = TaskMap.computeIfAbsent(key) { TaskPool() }
 
         val action: (Int) -> Unit = { tick ->
             taskPool.counterNormal.update(tick)
@@ -147,6 +155,8 @@ object OpScheduleCall : ConstMediaAction {
                 // throw out of the server tick loop.
                 report(env, MishapInternalException(e))
             }
+            // 立即执行后池为空，及时移除映射，避免残留空池
+            if (taskPool.queue.isEmpty()) TaskMap.remove(key, taskPool)
             return listOf()
         }
 
@@ -154,8 +164,15 @@ object OpScheduleCall : ConstMediaAction {
         return listOf()
     }
 
-    private fun pickKeyFrom(env: CastingEnvironment): Any? =
-        if (env is CircleCastEnv) env.impetus else env.caster
+    private fun pickKeyFrom(env: CastingEnvironment): UUID? {
+        if (env is CircleCastEnv) {
+            // 法术环没有玩家 UUID 时按维度 + 核心位置派生稳定 UUID，保证同一法术环共享任务池
+            val pos = env.circleState().impetusPos
+            val dim = env.world.dimension().toString()
+            return UUID.nameUUIDFromBytes("hexdebug:circle:$dim:$pos".toByteArray(Charsets.UTF_8))
+        }
+        return env.caster?.uuid ?: env.castingEntity?.uuid
+    }
 
     /**
      * Reports a delayed-spell mishap to the caster, unless the user turned
@@ -175,8 +192,10 @@ object OpScheduleCall : ConstMediaAction {
     fun ProcessQueue(server: MinecraftServer) {
         // Snapshot the pools: a scheduled spell may schedule more work (or clear its own pool) while
         // this loop is running.
-        for (task in TaskMap.values.toList()) {
-            task.execute(server.tickCount)
+        for ((key, pool) in TaskMap.entries.toList()) {
+            pool.execute(server.tickCount)
+            // 空池移除，防止长期运行积累空映射
+            if (pool.queue.isEmpty()) TaskMap.remove(key, pool)
         }
     }
 
@@ -191,12 +210,12 @@ object OpScheduleCall : ConstMediaAction {
      */
     @JvmStatic
     fun forgetPlayer(player: ServerPlayer) {
-        TaskMap.keys.removeIf { key -> key === player }
-        TaskMap.entries.removeIf { (_, pool) -> pool.queue.any { it.env.caster === player } }
+        TaskMap.remove(player.uuid)
+        TaskMap.entries.removeIf { (_, pool) -> pool.queue.any { it.env.caster?.uuid == player.uuid } }
     }
 
     fun QueryScheduledCode(env: CastingEnvironment): SpellList? {
-        val key = pickKeyFrom(env)
+        val key = pickKeyFrom(env) ?: return null
         val pool = TaskMap[key]
         return pool?.queue?.peekFirst()?.code
     }

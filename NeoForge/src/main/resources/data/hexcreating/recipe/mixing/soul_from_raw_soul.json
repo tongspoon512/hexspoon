@@ -11,13 +11,13 @@
     "hexcreating:raw_soul",
     {
       "ingredient": "hexcreating:media",
-      "amount": 2025
+      "amount": 2000
     }
   ],
   "results": [
     {
       "id": "hexcreating:soul",
-      "amount": 2025
+      "amount": 2000
     }
   ]
 }

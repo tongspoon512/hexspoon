@@ -161,7 +161,7 @@ enum class SplicingTableAction(val value: Value<*>) {
         test = { _, _ -> undoSize > 1 && undoIndex > 0 },
         validate = { undoStack.size > 1 && undoStack.index > 0 },
     ) {
-        undoStack.undo()?.applyTo(this)
+        undoStack.undo(this)
     }),
 
     REDO(Value(
@@ -170,7 +170,7 @@ enum class SplicingTableAction(val value: Value<*>) {
         test = { _, _ -> undoSize > 1 && undoIndex < undoSize - 1 },
         validate = { undoStack.size > 1 && undoStack.index < undoStack.stack.lastIndex },
     ) {
-        undoStack.redo()?.applyTo(this)
+        undoStack.redo(this)
     }),
 
     // rw list range
@@ -339,6 +339,20 @@ enum class SplicingTableAction(val value: Value<*>) {
         // runs on the server to execute the action
         val run: T.() -> Unit,
     ) {
+        /**
+         * 转换数据、通过前置校验后执行动作，并把转换后的数据交给收尾回调。
+         * 放在 Value 内部以保留泛型 T，避免星投影无法调用 run。
+         */
+        fun execute(
+            data: SplicingTableData,
+            beforeRun: () -> Boolean,
+            afterRun: (SplicingTableData) -> Unit,
+        ) {
+            val converted = convert(data) ?: return
+            if (!beforeRun()) return
+            run(converted)
+            afterRun(converted)
+        }
         constructor(
             converter: SplicingTableDataConverter<T>,
             consumesMedia: Boolean,

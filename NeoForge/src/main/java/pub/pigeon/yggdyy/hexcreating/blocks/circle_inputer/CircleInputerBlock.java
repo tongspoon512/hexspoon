@@ -67,7 +67,11 @@ public class CircleInputerBlock extends BlockCircleComponent implements EntityBl
         List<com.mojang.datafixers.util.Pair<BlockPos, Direction>> exitPairs =
             exits.stream().map(dir -> this.exitPositionFromDirection(pos, dir)).toList();
 
-        if (!(level.getBlockEntity(pos) instanceof CircleInputerBlockEntity be) || be.iotas.isEmpty()) {
+        if (!(level.getBlockEntity(pos) instanceof CircleInputerBlockEntity be)) {
+            return new ICircleComponent.ControlFlow.Continue(imageIn, exitPairs);
+        }
+        be.ensureLoaded();
+        if (be.iotas.isEmpty()) {
             return new ICircleComponent.ControlFlow.Continue(imageIn, exitPairs);
         }
 

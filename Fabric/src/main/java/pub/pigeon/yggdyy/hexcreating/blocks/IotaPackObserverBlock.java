@@ -44,7 +44,16 @@ public class IotaPackObserverBlock extends Block implements EntityBlock {
 
     @Override
     public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
-        return state.getValue(CHARGED) ? 15 : 0;
+        if (state.getValue(CHARGED)) {
+            return 15;
+        }
+        // 动态读取相邻缓冲，避免方块状态尚未刷新时红石信号滞后。
+        if (level instanceof Level realLevel) {
+            boolean charged = realLevel.getBlockEntity(pos.relative(state.getValue(FACING).getOpposite()))
+                instanceof SimpleIotaBlock.BufferBlockEntity buffer && buffer.getIota() != null;
+            return charged ? 15 : 0;
+        }
+        return 0;
     }
 
     @Nullable

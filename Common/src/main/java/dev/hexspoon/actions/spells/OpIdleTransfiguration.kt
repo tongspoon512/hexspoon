@@ -32,7 +32,7 @@ object OpIdleTransfiguration : SpellAction {
 
         val targetType = args.getEntityType(1, argc)
         if (targetType == EntityType.PLAYER) {
-            throw MishapInvalidIota.ofType(args[1], 1, "type.entity")
+            throw MishapInvalidIota.ofType(args[1], 0, "type.entity")
         }
         if (target is Player || !isAllowed(target.type, targetType) || !isWhitelisted(target.type)) {
             throw MishapImmuneEntity(target)

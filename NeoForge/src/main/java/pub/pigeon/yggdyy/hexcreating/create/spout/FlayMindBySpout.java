@@ -8,13 +8,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 import pub.pigeon.yggdyy.hexcreating.fluids.HexCreatingFluids;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Lets a Create spout "flay the mind" out of a brainsweep-able block by pouring liquid soul on it,
@@ -23,6 +27,9 @@ import java.util.List;
 public final class FlayMindBySpout {
     /** 1 紫水晶粉＝81 mB；Create（NeoForge）的流体量本身就是 mB。 */
     private static final int MB_PER_DUST = 81;
+    // 以配方源对象（recipeAccess）与方块为键缓存洗魂配方，避免每次注液都全量扫描；配方重载后对象变化即自然失效。
+    private static final Map<Object, Map<Block, List<BrainsweepRecipe>>> RECIPE_CACHE =
+        Collections.synchronizedMap(new WeakHashMap<>());
 
     private FlayMindBySpout() {
     }
@@ -35,16 +42,22 @@ public final class FlayMindBySpout {
         if (!(stack.getItem() instanceof BlockItem blockItem)) {
             return List.of();
         }
-        BlockState state = blockItem.getBlock().defaultBlockState();
-        List<BrainsweepRecipe> recipes = new ArrayList<>();
-        for (RecipeHolder<?> holder : level.recipeAccess().getRecipes()) {
-            if (holder.value() instanceof BrainsweepRecipe recipe
-                && recipe.blockIn().test(state)
-                && !recipe.result().getBlock().asItem().equals(Items.AIR)) {
-                recipes.add(recipe);
+        Object recipeSource = level.recipeAccess();
+        Map<Block, List<BrainsweepRecipe>> perBlock = RECIPE_CACHE.computeIfAbsent(recipeSource,
+            ignored -> new java.util.HashMap<>());
+        return perBlock.computeIfAbsent(blockItem.getBlock(), block -> {
+            BlockState state = block.defaultBlockState();
+            List<BrainsweepRecipe> recipes = new ArrayList<>();
+            for (RecipeHolder<?> holder : level.recipeAccess().getRecipes()) {
+                // 注液器没有实体上下文，因此这里刻意忽略 entityIn（保持原版注液洗魂语义）。
+                if (holder.value() instanceof BrainsweepRecipe recipe
+                    && recipe.blockIn().test(state)
+                    && !recipe.result().getBlock().asItem().equals(Items.AIR)) {
+                    recipes.add(recipe);
+                }
             }
-        }
-        return recipes;
+            return List.copyOf(recipes);
+        });
     }
 
     private static List<BrainsweepRecipe> suitableRecipes(Level level, ItemStack stack) {

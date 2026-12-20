@@ -34,7 +34,8 @@ public final class AnalyticalEngineClusterScanner {
         int kinetic = 0;
         float rpm = 0f;
 
-        while (!queue.isEmpty() && seen.size() <= MAX_PARTS) {
+        int parts = 0;
+        while (!queue.isEmpty() && parts < MAX_PARTS) {
             BlockPos pos = queue.removeFirst();
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof AnalyticalEngineControllerBlockEntity) {
@@ -53,10 +54,13 @@ public final class AnalyticalEngineClusterScanner {
             } else {
                 continue;
             }
+            parts++;
 
             for (Direction direction : Direction.values()) {
                 BlockPos next = pos.relative(direction);
-                if (seen.add(next) && level.getBlockEntity(next) instanceof AnalyticalEnginePart) {
+                // 只有真正的引擎部件才加入 seen/queue，避免非引擎邻居占用部件上限。
+                if (!seen.contains(next) && level.getBlockEntity(next) instanceof AnalyticalEnginePart) {
+                    seen.add(next);
                     queue.add(next);
                 }
             }

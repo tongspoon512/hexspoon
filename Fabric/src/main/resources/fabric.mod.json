@@ -8,7 +8,7 @@
     "tongspoon512"
   ],
   "contact": {
-    "sources": "https://github.com/tongspoon512/HexCasting-26.1.2-Fabric"
+    "sources": "https://github.com/tongspoon512/hexspoon"
   },
   "license": "MIT",
   "icon": "icon.png",
@@ -39,7 +39,8 @@
   },
   "mixins": [
     "hexspoon.mixins.json",
-    "hexspoon.fabric.mixins.json"
+    "hexspoon.fabric.mixins.json",
+    "hexcreating.mixins.json"
   ],
   "custom": {
     "cardinal-components": [
@@ -54,6 +55,8 @@
     "fabric-api": ">=0.155.3",
     "fabric-language-kotlin": ">=1.14.2+kotlin.2.4.21",
     "hexcasting": ">=0.11.4",
+    "cardinal-components-base": ">=8.0.1",
+    "cardinal-components-entity": ">=8.0.1",
     "cloth-config": ">=26.1.154"
   },
   "suggests": {

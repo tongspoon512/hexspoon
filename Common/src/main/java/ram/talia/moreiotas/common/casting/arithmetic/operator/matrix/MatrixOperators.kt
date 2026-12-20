@@ -70,19 +70,42 @@ object OperatorMatrixDiv : OperatorBasic(2, ADD_SUB_ACCEPTS) {
         val it = iotas.iterator().withIndex()
         val arg0 = it.nextNumVecMat(arity)
         val arg1 = it.nextNumVecMat(arity)
+        val perpetrator = iotas.last()
 
-        arg0.scalar?.let { return arg1.matrix.invert().scale(it).asActionResult }
-        arg1.scalar?.let { return arg0.matrix.scale(1 / it).asActionResult }
+        arg0.scalar?.let { scalar ->
+            if (!scalar.isFinite()) {
+                throw MishapInvalidIota.of(DoubleIota(scalar), 1, "double")
+            }
+            return invertMatrix(arg1.matrix, perpetrator).scale(scalar).asActionResult
+        }
+        arg1.scalar?.let { scalar ->
+            if (!scalar.isFinite() || scalar == 0.0) {
+                throw MishapInvalidIota.of(DoubleIota(scalar), 0, "double")
+            }
+            return arg0.matrix.scale(1 / scalar).asActionResult
+        }
 
         val mat0 = arg0.matrix
         val mat1 = arg1.matrix
         if (mat0.numCols != mat1.numRows) {
-            throw MishapInvalidIota.matrixWrongSize(iotas.last(), 0, mat0.numCols, null)
+            throw MishapInvalidIota.matrixWrongSize(perpetrator, 0, mat0.numCols, null)
         }
         if (mat1.numCols != mat1.numRows) {
-            throw MishapInvalidIota.matrixWrongSize(iotas.last(), 0, mat1.numRows, mat0.numRows)
+            throw MishapInvalidIota.matrixWrongSize(perpetrator, 0, mat1.numRows, mat0.numRows)
         }
-        return mat0.mult(mat1.invert()).asActionResult
+        return mat0.mult(invertMatrix(mat1, perpetrator)).asActionResult
+    }
+
+    /** 求逆前检查方阵，并把 EJML 的奇异矩阵异常转换为 mishap。 */
+    private fun invertMatrix(matrix: SimpleMatrix, perpetrator: Iota): SimpleMatrix {
+        if (matrix.numRows != matrix.numCols) {
+            throw MishapInvalidIota.matrixWrongSize(perpetrator, 0, matrix.numRows, matrix.numRows)
+        }
+        return try {
+            matrix.invert()
+        } catch (e: RuntimeException) {
+            throw MishapInvalidIota.of(perpetrator, 0, "matrix.singular")
+        }
     }
 }
 
@@ -99,11 +122,19 @@ object OperatorMatrixPow : OperatorBasic(
 
         // 标量 ^ 矩阵 -> exp(ln(标量) * 矩阵)
         arg0.scalar?.let { base ->
+            // ln 只在正实数上有效，0 或负数会产生 NaN/Infinity
+            if (!base.isFinite() || base <= 0.0) {
+                throw MishapInvalidIota.of(DoubleIota(base), 1, "double")
+            }
             val mat = arg1.matrix
             if (mat.numRows != mat.numCols) {
                 throw MishapInvalidIota.matrixWrongSize(iotas.last(), 0, mat.numRows, mat.numRows)
             }
-            return MatrixExponentials.matrixExponential(mat.scale(ln(base))).asActionResult
+            return try {
+                MatrixExponentials.matrixExponential(mat.scale(ln(base))).asActionResult
+            } catch (e: IllegalArgumentException) {
+                throw MishapInvalidIota.of(iotas.last(), 0, "matrix")
+            }
         }
 
         val mat = arg0.matrix
@@ -115,6 +146,9 @@ object OperatorMatrixPow : OperatorBasic(
     }
 
     private fun fractionalPowerMatrix(matrix: SimpleMatrix, power: Double): SimpleMatrix {
+        if (!power.isFinite()) {
+            throw MishapInvalidIota.of(DoubleIota(power), 0, "int")
+        }
         if (power < 0) {
             return fractionalPowerMatrix(matrix.pseudoInverse(), -power)
         }
@@ -135,14 +169,15 @@ object OperatorMatrixPow : OperatorBasic(
         var currPower = power
 
         while (currPower > 0) {
-            base = base?.mult(base) ?: matrix
+            // 复制输入矩阵，避免 power == 1 时直接把原矩阵暴露给新 iota
+            base = base?.mult(base) ?: matrix.copy()
             if (currPower and 1 == 1) {
-                result = result?.mult(base) ?: base
+                result = result?.mult(base) ?: base.copy()
             }
             currPower = currPower shr 1
         }
 
-        return result!!
+        return result ?: SimpleMatrix.identity(matrix.numRows)
     }
 }
 

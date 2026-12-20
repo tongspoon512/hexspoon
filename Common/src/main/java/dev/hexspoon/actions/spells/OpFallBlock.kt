@@ -40,6 +40,8 @@ object OpFallBlock : SpellAction {
         val state = env.world.getBlockState(pos)
         return !state.isAir &&
             !state.liquid() &&
+            // 含水方块 liquid() 为 false，但搬运会复制水源，必须一并排除
+            state.getFluidState().isEmpty &&
             !state.hasBlockEntity() &&
             state.getDestroySpeed(env.world, pos) >= 0.0f &&
             state.block !is FallingBlock

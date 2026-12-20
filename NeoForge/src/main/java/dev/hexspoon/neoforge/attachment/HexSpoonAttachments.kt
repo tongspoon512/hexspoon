@@ -26,7 +26,7 @@ object HexSpoonAttachments {
     }
 
     val CASSETTES: AttachmentType<CassetteData> =
-        AttachmentType.serializable(Supplier { CassetteData() }).build()
+        AttachmentType.serializable(Supplier { CassetteData() }).copyOnDeath().build()
 
     /** MoreIotas：聊天前缀。 */
     class ChatPrefixData : ValueIOSerializable {
@@ -42,7 +42,7 @@ object HexSpoonAttachments {
     }
 
     val CHAT_PREFIX: AttachmentType<ChatPrefixData> =
-        AttachmentType.serializable(Supplier { ChatPrefixData() }).build()
+        AttachmentType.serializable(Supplier { ChatPrefixData() }).copyOnDeath().build()
 
     private const val TAG_CASSETTES = "hexcassettes"
     private const val TAG_CHAT_PREFIX = "moreiotas:prefix"

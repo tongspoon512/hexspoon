@@ -20,6 +20,9 @@ import net.minecraft.world.phys.AABB
 object OpDomainZoneDistillation : ConstMediaAction {
     override val argc = 2
 
+    /** 单次返回的实体数量上限，避免超大领域生成过长的列表 iota。 */
+    private const val MAX_ENTITIES = 256
+
     override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> {
         val area = args.getArea(0, this.argc)
         val excludeOwner = args.getBool(1, this.argc)
@@ -37,6 +40,9 @@ object OpDomainZoneDistillation : ConstMediaAction {
                 (!excludeOwner || entity.uuid != domain.ownerId) &&
                 shape.contains(entity.position())
         }.sortedBy { it.distanceToSqr(shape.center) }
+        if (entities.size > MAX_ENTITIES) {
+            throw MishapBadLocation(shape.center, "too_many_entities")
+        }
         return entities.map(::EntityIota).asActionResult
     }
 }

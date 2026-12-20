@@ -20,4 +20,9 @@ object CassetteClientStorage {
         ownedCassettes = owned
         activeCassettes = keys
     }
+
+    /** 断开连接/切换服务器时清空缓存，避免残留上一服务器的卡带状态。 */
+    fun clear() {
+        Minecraft.getInstance().execute { update(0, emptyList()) }
+    }
 }

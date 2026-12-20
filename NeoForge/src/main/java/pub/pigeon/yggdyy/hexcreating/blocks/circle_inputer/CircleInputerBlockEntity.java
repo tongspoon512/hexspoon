@@ -7,6 +7,7 @@ import at.petrak.hexcasting.api.casting.iota.ListIota;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import pub.pigeon.yggdyy.hexcreating.api.iotanet.IIotaTerminalHost;
@@ -22,14 +23,53 @@ public class CircleInputerBlockEntity extends HexBlockEntity implements IIotaTer
 
     public List<Iota> iotas = List.of();
     public final IotaTerminal terminal = new IotaTerminal(this, 0);
+    // 方块实体加载时 level 可能尚未赋值；先缓存原始 NBT，等 level 可用后再反序列化，避免数据丢失。
+    @Nullable
+    private CompoundTag pendingIotas;
 
     public CircleInputerBlockEntity(BlockPos pos, BlockState state) {
         super(HexCreatingBlockEntities.CIRCLE_INPUTER, pos, state);
     }
 
     @Override
+    public void setLevel(Level level) {
+        super.setLevel(level);
+        this.resolvePendingIotas();
+    }
+
+    public void ensureLoaded() {
+        this.resolvePendingIotas();
+    }
+
+    private void resolvePendingIotas() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.pendingIotas == null) {
+            return;
+        }
+        CompoundTag list = this.pendingIotas;
+        this.pendingIotas = null;
+        List<Iota> loaded = new ArrayList<>();
+        int length = list.getIntOr("length", 0);
+        for (int i = 0; i < length; i++) {
+            var iotaTag = list.getCompound("iota_" + i);
+            if (iotaTag.isPresent()) {
+                Iota iota = IotaType.deserialize(iotaTag.get(), serverLevel);
+                if (iota != null) {
+                    loaded.add(iota);
+                }
+            }
+        }
+        this.iotas = loaded;
+    }
+
+    @Override
     protected void saveModData(CompoundTag tag) {
+        this.resolvePendingIotas();
         this.terminal.writeNbt(tag);
+        if (this.pendingIotas != null) {
+            // level 仍不可用时保留原始标签，避免存档数据丢失。
+            tag.put(TAG_IOTAS, this.pendingIotas.copy());
+            return;
+        }
         CompoundTag list = new CompoundTag();
         list.putInt("length", this.iotas.size());
         for (int i = 0; i < this.iotas.size(); i++) {
@@ -41,21 +81,9 @@ public class CircleInputerBlockEntity extends HexBlockEntity implements IIotaTer
     @Override
     protected void loadModData(CompoundTag tag) {
         this.terminal.readNbt(tag);
-        List<Iota> loaded = new ArrayList<>();
-        CompoundTag list = tag.getCompoundOrEmpty(TAG_IOTAS);
-        int length = list.getIntOr("length", 0);
-        for (int i = 0; i < length; i++) {
-            if (this.level instanceof ServerLevel serverLevel) {
-                var iotaTag = list.getCompound("iota_" + i);
-                if (iotaTag.isPresent()) {
-                    Iota iota = IotaType.deserialize(iotaTag.get(), serverLevel);
-                    if (iota != null) {
-                        loaded.add(iota);
-                    }
-                }
-            }
-        }
-        this.iotas = loaded;
+        this.pendingIotas = tag.getCompoundOrEmpty(TAG_IOTAS).copy();
+        this.iotas = List.of();
+        this.resolvePendingIotas();
     }
 
     @Override
@@ -68,6 +96,7 @@ public class CircleInputerBlockEntity extends HexBlockEntity implements IIotaTer
         if (!(this.level instanceof ServerLevel)) {
             return false;
         }
+        this.resolvePendingIotas();
         CircleInputerBlock.InputType type = this.getBlockState().getValue(CircleInputerBlock.INPUT_TYPE);
         return switch (type) {
             case REJECT -> false;

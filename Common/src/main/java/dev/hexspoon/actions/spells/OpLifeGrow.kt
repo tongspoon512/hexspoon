@@ -47,7 +47,8 @@ object OpLifeGrow : SpellAction {
     private data class Spell(val mob: AgeableMob, val seconds: Int) : RenderedSpell {
         override fun cast(env: CastingEnvironment) {
             if (!mob.isAlive || !mob.isBaby) return
-            mob.ageUp(seconds * 20, true)
+            // 26.1.2 的 AgeableMob.ageUp 内部会再乘以 20 换算为 tick，这里直接传秒数
+            mob.ageUp(seconds, true)
         }
     }
 }

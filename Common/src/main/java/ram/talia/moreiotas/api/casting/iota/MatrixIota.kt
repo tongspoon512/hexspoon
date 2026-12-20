@@ -19,7 +19,9 @@ import ram.talia.moreiotas.common.lib.hex.MoreIotasIotaTypes
 class MatrixIota(val simpleMatrix: SimpleMatrix) : Iota(MoreIotasIotaTypes.MATRIX, simpleMatrix) {
     init {
         val max = MoreIotasConfig.maxMatrixSize
-        if (simpleMatrix.numRows > max || simpleMatrix.numCols > max) {
+        if (simpleMatrix.numRows <= 0 || simpleMatrix.numCols <= 0
+            || simpleMatrix.numRows > max || simpleMatrix.numCols > max
+        ) {
             throw MishapInvalidIota.of(
                 this, 0, "matrix.max_size", max, simpleMatrix.numRows, simpleMatrix.numCols
             )
@@ -112,15 +114,30 @@ class MatrixIota(val simpleMatrix: SimpleMatrix) : Iota(MoreIotasIotaTypes.MATRI
 
                 val rows = ctag.getIntOr(TAG_ROWS, 0)
                 val cols = ctag.getIntOr(TAG_COLS, 0)
-                if (rows <= 0 || cols <= 0) {
-                    throw IllegalArgumentException("matrix dimensions must be positive")
+                // 分配前校验尺寸，避免恶意 NBT 触发超大矩阵分配
+                val max = MoreIotasConfig.maxMatrixSize
+                if (rows <= 0 || cols <= 0 || rows > max || cols > max) {
+                    throw IllegalArgumentException("matrix dimensions out of range")
+                }
+                if (rows.toLong() * cols.toLong() > max.toLong() * max) {
+                    throw IllegalArgumentException("matrix has too many elements")
                 }
 
-                val mat = SimpleMatrix(rows, cols)
                 val list = ctag.getList(TAG_MAT).orElseThrow {
                     IllegalArgumentException("expected list tag \"mat\"")
                 }
+                // 严格校验行列数量，防止缺失/多余元素被静默补零
+                if (list.size != rows) {
+                    throw IllegalArgumentException("matrix row count mismatch")
+                }
+                for (i in 0 until rows) {
+                    val row = list.getListOrEmpty(i)
+                    if (row.size != cols) {
+                        throw IllegalArgumentException("matrix column count mismatch")
+                    }
+                }
 
+                val mat = SimpleMatrix(rows, cols)
                 for (i in 0 until rows) {
                     val row = list.getListOrEmpty(i)
                     for (j in 0 until cols) {

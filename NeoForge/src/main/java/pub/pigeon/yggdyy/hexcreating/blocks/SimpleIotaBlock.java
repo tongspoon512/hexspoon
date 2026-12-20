@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -60,6 +61,9 @@ public class SimpleIotaBlock extends Block implements EntityBlock {
         private final IotaTerminal terminal;
         @Nullable
         private Iota iota;
+        // 加载时 level 可能尚未赋值，先保存原始标签，待 level 可用时再反序列化。
+        @Nullable
+        private CompoundTag pendingIotaTag;
 
         public BufferBlockEntity(BlockPos pos, BlockState state, boolean readOnly) {
             super(HexCreatingBlockEntities.SIMPLE_IOTA_BUFFER, pos, state);
@@ -67,13 +71,44 @@ public class SimpleIotaBlock extends Block implements EntityBlock {
             this.terminal = new IotaTerminal(this, 0);
         }
 
+        @Override
+        public void setLevel(Level level) {
+            super.setLevel(level);
+            this.resolvePendingIota();
+        }
+
+        public void ensureLoaded() {
+            this.resolvePendingIota();
+        }
+
+        private void resolvePendingIota() {
+            if (!(this.level instanceof ServerLevel serverLevel) || this.pendingIotaTag == null) {
+                return;
+            }
+            CompoundTag saved = this.pendingIotaTag;
+            this.pendingIotaTag = null;
+            this.iota = IotaType.deserialize(saved, serverLevel);
+        }
+
         public @Nullable Iota getIota() {
+            this.resolvePendingIota();
             return this.iota;
         }
 
         public void setIota(@Nullable Iota iota) {
+            if (this.readOnly) {
+                return;
+            }
+            this.pendingIotaTag = null;
             this.iota = iota;
             this.sync();
+            this.notifyObservers();
+        }
+
+        private void notifyObservers() {
+            if (this.level != null) {
+                this.level.updateNeighborsAt(this.worldPosition, this.getBlockState().getBlock());
+            }
         }
 
         public boolean isReadOnly() {
@@ -82,18 +117,21 @@ public class SimpleIotaBlock extends Block implements EntityBlock {
 
         @Override
         protected void saveModData(CompoundTag tag) {
+            this.resolvePendingIota();
             this.terminal.writeNbt(tag);
             if (this.iota != null) {
                 tag.put(TAG_IOTA, IotaType.serialize(this.iota));
+            } else if (this.pendingIotaTag != null) {
+                tag.put(TAG_IOTA, this.pendingIotaTag.copy());
             }
         }
 
         @Override
         protected void loadModData(CompoundTag tag) {
             this.terminal.readNbt(tag);
-            if (this.level instanceof ServerLevel serverLevel) {
-                tag.getCompound(TAG_IOTA).ifPresent(saved -> this.iota = IotaType.deserialize(saved, serverLevel));
-            }
+            this.iota = null;
+            this.pendingIotaTag = tag.getCompound(TAG_IOTA).map(CompoundTag::copy).orElse(null);
+            this.resolvePendingIota();
         }
 
         @Override
@@ -103,8 +141,13 @@ public class SimpleIotaBlock extends Block implements EntityBlock {
 
         @Override
         public boolean tryReceiveIotaPack(IotaPack pack, IotaTerminal from, IotaTerminal to) {
+            if (this.readOnly) {
+                return false;
+            }
+            this.pendingIotaTag = null;
             this.iota = pack.iota;
             this.sync();
+            this.notifyObservers();
             return true;
         }
 

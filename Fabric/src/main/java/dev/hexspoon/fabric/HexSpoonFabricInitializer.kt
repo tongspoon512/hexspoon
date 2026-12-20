@@ -39,6 +39,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.player.Player
 import ram.talia.moreiotas.fabric.FabricMoreIotasInitializer
+import ram.talia.moreiotas.fabric.eventhandlers.ChatEventHandler
 import java.util.function.BiConsumer
 
 /**
@@ -78,6 +79,8 @@ object HexSpoonFabricInitializer : ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register { InfinityVoidField.clear() }
         ServerLivingEntityEvents.AFTER_DEATH.register { entity, source ->
             if (entity is ServerPlayer) {
+                // 死亡时强制结束所有卡带队列（保留已购买槽位）
+                entity.cassetteState.hexes.clear()
                 AreaField.onOwnerDeath(entity)
                 InfinityVoidField.onPlayerDeath(entity)
                 // 新宿决战：用领域重叠抹除过对方领域后将其击杀
@@ -95,18 +98,26 @@ object HexSpoonFabricInitializer : ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register { handler, _ ->
             PersonalManaHolder.forget(handler.player)
             OpScheduleCall.forgetPlayer(handler.player)
+            ChatEventHandler.forgetPlayer(handler.player)
         }
+        ServerLifecycleEvents.SERVER_STARTING.register { ChatEventHandler.clear() }
+        ServerLifecycleEvents.SERVER_STOPPING.register { ChatEventHandler.clear() }
         ServerLifecycleEvents.SERVER_STARTED.register { PersonalManaHolder.clearCaches() }
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { _, _, _ -> PersonalManaHolder.clearCaches() }
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { _, _, _ ->
+            PersonalManaHolder.clearCaches()
+            ChatEventHandler.clear()
+        }
 
         // hexcassettes: 每 tick 推进所有玩家的卡带队列；死亡后清空队列但保留槽位
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
+                if (player.isDeadOrDying) continue
                 player.cassetteState.tick(player)
             }
         }
-        ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, _ ->
-            newPlayer.cassetteState.owned = oldPlayer.cassetteState.owned
+        ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, alive ->
+            // 非死亡重生（如末地返回）保留队列；死亡重生清空队列，只保留已购买槽位
+            newPlayer.cassetteState.copyFrom(oldPlayer.cassetteState, alive)
             newPlayer.cassetteState.sync(newPlayer)
         }
 

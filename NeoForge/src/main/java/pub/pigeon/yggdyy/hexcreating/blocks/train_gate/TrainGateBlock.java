@@ -32,6 +32,7 @@ public class TrainGateBlock extends Block {
 
     @Override
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
-        TrainGateCoreBlockEntity.destroyGateAt(level, pos);
+        // 移除回调时世界中的方块状态已经是空气，必须传入旧状态才能读到 HORIZONTAL_AXIS。
+        TrainGateCoreBlockEntity.destroyGateAt(level, pos, state);
     }
 }

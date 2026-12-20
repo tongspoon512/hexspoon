@@ -26,6 +26,10 @@ public record MsgPullClipboardS2C(String rename, int mode) implements IMessage {
     }
 
     public static void handle(MsgPullClipboardS2C msg) {
+        // 忽略未知模式，避免客户端以非法模式处理剪贴板内容
+        if (msg.mode() < MODE_DEFAULT || msg.mode() > MODE_ANGLES) {
+            return;
+        }
         HexSpoonClipboardHandler.pullClipboard(msg);
     }
 

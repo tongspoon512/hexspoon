@@ -100,6 +100,11 @@ public class AnalyticalEngineControllerBlock extends AnalyticalEngineBlock
 
         long media = mediaValue(stack);
         if (media > 0) {
+            long capacity = AnalyticalEngineControllerBlockEntity.MAX_MEDIA - controller.getMediaBuffer();
+            if (media > capacity) {
+                // 剩余容量不足以完整容纳该物品，直接拒绝，避免溢出浪费或满容量时仍消耗物品。
+                return InteractionResult.PASS;
+            }
             controller.setMediaBuffer(controller.getMediaBuffer() + media);
             if (!player.getAbilities().instabuild) {
                 stack.shrink(1);

@@ -11,11 +11,17 @@ data class UndoStack(
 
     private val maxSize = MAX_SIZE
 
-    fun undo() = moveTo(index - 1)
+    fun undo(data: SplicingTableData): Boolean = moveTo(index - 1, data)
 
-    fun redo() = moveTo(index + 1)
+    fun redo(data: SplicingTableData): Boolean = moveTo(index + 1, data)
 
-    private fun moveTo(newIndex: Int) = stack.getOrNull(newIndex)?.also { index = newIndex }
+    private fun moveTo(newIndex: Int, data: SplicingTableData): Boolean {
+        val entry = stack.getOrNull(newIndex) ?: return false
+        // 只有真正写入成功才推进索引，避免失败后状态错位
+        if (!entry.applyTo(data)) return false
+        index = newIndex
+        return true
+    }
 
     fun push(entry: Entry) {
         // drop entries from the top of the stack above the current index
@@ -45,10 +51,20 @@ data class UndoStack(
     ) {
         val isNotEmpty = list is Some || clipboard is Some || selection is Some
 
-        fun applyTo(data: SplicingTableData) {
-            list.ifPresent(data::writeList)
-            clipboard.ifPresent(data::writeClipboard)
-            selection.ifPresent { data.selection = it }
+        fun applyTo(data: SplicingTableData): Boolean {
+            when (val entry = list) {
+                is Some -> if (!data.writeList(entry.value)) return false
+                else -> {}
+            }
+            when (val entry = clipboard) {
+                is Some -> if (!data.writeClipboard(entry.value)) return false
+                else -> {}
+            }
+            when (val entry = selection) {
+                is Some -> data.selection = entry.value
+                else -> {}
+            }
+            return true
         }
     }
 

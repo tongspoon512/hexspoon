@@ -44,7 +44,12 @@ sealed class Selection private constructor(val from: Int, open val to: Int?) {
         private val range = start..end
         override fun contains(value: Number) = value in range
 
-        override fun expandBy(extra: Int) = of(from, to + extra)
+        override fun expandBy(extra: Int): Selection? {
+            // 先按 min/max 计算新起止，再按原方向还原，避免反向选区扩展方向错误
+            val newStart = if (extra < 0) start + extra else start
+            val newEnd = if (extra > 0) end + extra else end
+            return if (from <= to) of(newStart, newEnd) else of(newEnd, newStart)
+        }
 
         override fun moveBy(delta: Int) = of(from + delta, to + delta)
 

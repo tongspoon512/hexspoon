@@ -34,6 +34,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.DyeColor
 import ram.talia.moreiotas.api.casting.iota.StringIota
 import java.util.function.BiConsumer
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val RANDOM_LABEL_SIGNATURE = "qeqwqwqwqwqeqaweqqqqqwweeweweewqdwwewewwewweweww"
@@ -69,6 +70,16 @@ object OpEnqueue : Action {
 
         val cassetteState = caster.cassetteState
         val stack = image.stack.toMutableList()
+        val originalSize = stack.size
+
+        var labelled = 0
+        var labelIota: Iota? = null
+        if (stack.last() is StringIota) {
+            labelIota = stack.removeAt(stack.lastIndex)
+            labelled++
+        }
+        // 移除标签后必须仍有 list 与 number 两个元素
+        if (stack.size < 2) throw MishapNotEnoughArgs(2 + labelled, originalSize)
 
         var key = if (env is CassetteCastEnv && !cassetteState.hexes.containsKey(env.key)) {
             env.key
@@ -79,16 +90,22 @@ object OpEnqueue : Action {
             ).anglesSignature()
         }
 
-        var labelled = 0
-        if (stack.last() is StringIota) {
-            key = (stack.removeAt(stack.lastIndex) as StringIota).string
-            labelled++
+        if (labelIota is StringIota) {
+            val label = labelIota.string
+            // 限制标签字节长度，避免同步时超过 writeUtf 上限
+            if (label.toByteArray(Charsets.UTF_8).size > HexCassettes.MAX_LABEL_BYTES) {
+                throw MishapInvalidIota.ofType(labelIota, 0, "string")
+            }
+            key = label
         }
 
         val potentialDelay = stack.removeAt(stack.lastIndex)
+        val delayValue = if (potentialDelay is DoubleIota) potentialDelay.double else Double.NaN
+        val roundedDelay = if (delayValue.isFinite()) delayValue.roundToInt() else 0
         if (potentialDelay !is DoubleIota ||
-            potentialDelay.double - potentialDelay.double.roundToInt() > DoubleIota.TOLERANCE ||
-            potentialDelay.double.roundToInt() <= 0
+            !delayValue.isFinite() ||
+            roundedDelay <= 0 ||
+            abs(delayValue - roundedDelay) > DoubleIota.TOLERANCE
         ) {
             throw MishapInvalidIota.of(potentialDelay, labelled, "int.positive")
         }
@@ -108,7 +125,7 @@ object OpEnqueue : Action {
         }
         cassetteState.hexes[key] = QueuedHex(
             IotaType.serialize(potentialHex),
-            potentialDelay.double.toInt(),
+            roundedDelay,
             depth,
         )
 

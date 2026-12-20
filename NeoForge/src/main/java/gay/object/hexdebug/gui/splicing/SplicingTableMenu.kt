@@ -6,6 +6,7 @@ import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.CLIPBOARD_SLOT
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.DATA_SIZE
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.LIST_SLOT
+import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.MEDIA_0
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.MEDIA_SLOT
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.SLOT_COUNT
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity.Companion.SELECTION_FROM
@@ -38,7 +39,11 @@ class SplicingTableMenu private constructor(
 
     /** Client-side constructor, used through the [net.minecraft.world.inventory.MenuType] supplier. */
     constructor(containerId: Int, inventory: Inventory) : this(
-        containerId, inventory, null, SimpleContainerData(DATA_SIZE)
+        containerId, inventory, null, SimpleContainerData(DATA_SIZE).apply {
+            // 与服务端一致：初始无选区，避免默认 0,0 被解析为 Range(0, 0)
+            set(SELECTION_FROM, -1)
+            set(SELECTION_TO, -1)
+        }
     )
 
     /** Server-side constructor, called from [SplicingTableBlockEntity.createMenu]. */
@@ -62,10 +67,26 @@ class SplicingTableMenu private constructor(
         container, STAFF_SLOT, -20, 169, SplicingTableBlockEntity::isValidStaff, maxStack = 1
     )
 
+    val mediaSlot = FilteredSlot(
+        container, MEDIA_SLOT, 205, 169, SplicingTableBlockEntity::isValidMedia
+    )
+
+    /** 当前媒质槽可提供的媒质量，由服务端容器数据同步。 */
+    val media: Long
+        get() {
+            var value = 0L
+            for (i in 0 until 4) {
+                value = value or ((data.get(MEDIA_0 + i).toLong() and 0xFFFFL) shl (i * 16))
+            }
+            return value
+        }
+
+    val mediaMax: Long get() = SplicingTableBlockEntity.MAX_MEDIA
+
     init {
         addSlot(FilteredSlot(container, LIST_SLOT, 88, 68, SplicingTableBlockEntity::isValidList))
         addSlot(FilteredSlot(container, CLIPBOARD_SLOT, 7, 68, SplicingTableBlockEntity::isValidList))
-        addSlot(FilteredSlot(container, MEDIA_SLOT, 205, 169, SplicingTableBlockEntity::isValidMedia))
+        addSlot(mediaSlot)
         addSlot(staffSlot)
 
         for (y in 0 until 3) {

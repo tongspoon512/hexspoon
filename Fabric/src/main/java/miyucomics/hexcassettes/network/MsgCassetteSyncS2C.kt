@@ -25,13 +25,22 @@ data class MsgCassetteSyncS2C(val owned: Int, val keys: List<String>) : IMessage
         @JvmField
         val ID: Identifier = HexCassettes.id("sync_cassettes")
 
+        private const val MAX_OWNED = 4096
+
         @JvmStatic
         fun deserialize(buffer: ByteBuf): MsgCassetteSyncS2C {
             val buf = FriendlyByteBuf(buffer)
             val owned = buf.readInt()
+            if (owned < 0 || owned > MAX_OWNED) {
+                throw IllegalArgumentException("Invalid cassette owned count: $owned")
+            }
             val count = buf.readInt()
+            // 键数量不能超过已拥有槽位，且每个键至少占 1 字节长度前缀
+            if (count < 0 || count > owned || buf.readableBytes() < count) {
+                throw IllegalArgumentException("Invalid cassette key count: $count (owned=$owned)")
+            }
             val keys = ArrayList<String>(count)
-            repeat(count) { keys.add(buf.readUtf()) }
+            repeat(count) { keys.add(buf.readUtf(HexCassettes.MAX_LABEL_BYTES)) }
             return MsgCassetteSyncS2C(owned, keys)
         }
 

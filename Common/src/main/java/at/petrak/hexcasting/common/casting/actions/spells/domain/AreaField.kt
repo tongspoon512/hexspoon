@@ -12,6 +12,7 @@ import net.minecraft.nbt.ListTag
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
+import org.slf4j.LoggerFactory
 import java.util.IdentityHashMap
 import java.util.UUID
 
@@ -25,6 +26,8 @@ object AreaField {
     const val MAX_OPS_PER_RELEASE = 1000
     const val MAX_STACK_SIZE = 128
 
+    private val LOGGER = LoggerFactory.getLogger("HexSpoon/Domain")
+
     /** 恩怨记录的有效期：30 分钟。 */
     private const val GRUDGE_WINDOW_MS = 30L * 60L * 1000L
 
@@ -37,7 +40,10 @@ object AreaField {
         var spells: List<Iota> = emptyList()
         var active: Boolean = false
         var cooldown: Int = 0
-        var mediaSource: DomainMediaSource? = null
+
+        /** 绑定到该领域的媒质源栈：栈顶生效，解绑后自动回退到上一个源。 */
+        val mediaSources = ArrayDeque<DomainMediaSource>()
+        val mediaSource: DomainMediaSource? get() = this.mediaSources.lastOrNull()
 
         fun getCaster(): ServerPlayer? {
             val player = this.level.server.playerList.getPlayer(this.ownerId) ?: return null
@@ -128,7 +134,7 @@ object AreaField {
                 continue
             }
             this.domains.remove(domain.id)
-            domain.mediaSource?.onDomainClosed()
+            this.closeSources(domain)
             this.recordGrudge(keeper.ownerId, domain.ownerId)
         }
         this.sync(level)
@@ -160,22 +166,33 @@ object AreaField {
         }
     }
 
-    fun remove(id: UUID) {
-        val domain = this.domains.remove(id) ?: return
-        domain.mediaSource?.onDomainClosed()
+    fun remove(id: UUID, actorId: UUID? = null) {
+        val domain = this.domains[id] ?: return
+        // 只允许领域主人移除，防止持有领域 iota 的其他玩家接管/销毁领域
+        if (actorId != null && domain.ownerId != actorId) {
+            return
+        }
+        this.domains.remove(id)
+        this.closeSources(domain)
         this.sync(domain.level)
     }
 
-    fun setSpells(id: UUID, spells: List<Iota>): Boolean {
+    fun setSpells(id: UUID, spells: List<Iota>, actorId: UUID? = null): Boolean {
         val domain = this.domains[id] ?: return false
+        if (actorId != null && domain.ownerId != actorId) {
+            return false
+        }
         domain.spells = spells.toList()
         this.resolveOverlaps(id)
         this.sync(domain.level)
         return true
     }
 
-    fun setActive(id: UUID, active: Boolean): Boolean {
+    fun setActive(id: UUID, active: Boolean, actorId: UUID? = null): Boolean {
         val domain = this.domains[id] ?: return false
+        if (actorId != null && domain.ownerId != actorId) {
+            return false
+        }
         domain.active = active
         this.sync(domain.level)
         return true
@@ -190,29 +207,49 @@ object AreaField {
             }
             return
         }
-        domain.mediaSource = source
+        val previous = domain.mediaSources.lastOrNull()
+        if (previous === source) {
+            return
+        }
+        // 新核心替换当前源时先移除并通知旧源清理绑定，再把新源压到栈顶
+        if (previous != null) {
+            domain.mediaSources.remove(previous)
+            runCatching { previous.onDomainClosed() }
+        }
+        domain.mediaSources.remove(source)
+        domain.mediaSources.addLast(source)
     }
 
     fun unbind(id: UUID?, source: DomainMediaSource) {
         if (id == null) {
             return
         }
-        this.pendingSources[id]?.remove(source)
-        val domain = this.domains[id] ?: return
-        if (domain.mediaSource === source) {
-            domain.mediaSource = null
+        val pending = this.pendingSources[id]
+        if (pending != null) {
+            pending.remove(source)
+            if (pending.isEmpty()) {
+                this.pendingSources.remove(id)
+            }
         }
+        val domain = this.domains[id] ?: return
+        // 移除后若还有更早的源，mediaSource 会自动回退到新的栈顶
+        domain.mediaSources.remove(source)
     }
 
     fun onOwnerDeath(player: ServerPlayer) {
+        val affectedLevels = LinkedHashSet<ServerLevel>()
         val iter = this.domains.values.iterator()
         while (iter.hasNext()) {
             val domain = iter.next()
             if (domain.ownerId == player.uuid) {
                 iter.remove()
-                domain.mediaSource?.onDomainClosed()
-                this.sync(domain.level)
+                this.closeSources(domain)
+                affectedLevels.add(domain.level)
             }
+        }
+        // 循环结束后每个受影响维度只同步一次，避免大量领域同时死亡时重复写盘
+        for (level in affectedLevels) {
+            this.sync(level)
         }
     }
 
@@ -232,6 +269,10 @@ object AreaField {
             return
         }
         for (domain in this.domains.values.toList()) {
+            // 快照中的领域可能已被其他法术/重叠裁决删除，执行前重新确认仍是同一个实例
+            if (this.domains[domain.id] !== domain) {
+                continue
+            }
             if (domain.level !== level) {
                 continue
             }
@@ -250,8 +291,13 @@ object AreaField {
                 continue
             }
             domain.cooldown = RELEASE_INTERVAL - 1
-            val vm = CastingVM(CastingImage(), DomainCastEnv(domain))
-            vm.queueExecuteAndWrapIotas(domain.spells, level)
+            try {
+                val vm = CastingVM(CastingImage(), DomainCastEnv(domain))
+                vm.queueExecuteAndWrapIotas(domain.spells, level)
+            } catch (t: Throwable) {
+                // 定时领域施法中的异常（包括极端嵌套导致的 Error）不得逃出服务端 tick
+                LOGGER.error("Domain {} failed to cast its spell list", domain.id, t)
+            }
         }
     }
 
@@ -261,17 +307,32 @@ object AreaField {
         }
         this.pendingSources.clear()
         this.grudges.clear()
+        // 停服只清理内存，不调用 onDomainClosed()：该方法会修改领域咒核的持久化状态，
+        // 重启后领域咒核应按已保存的 domainId 重新绑定。
         for (domain in this.domains.values) {
-            domain.mediaSource?.onDomainClosed()
+            domain.mediaSources.clear()
         }
         this.domains.clear()
         this.levelSaves.clear()
         this.loadedLevels.clear()
     }
 
+    /** 关闭领域时通知所有绑定过的媒质源，确保每个核心都清理自己的绑定。 */
+    private fun closeSources(domain: DomainInstance) {
+        val sources = domain.mediaSources.toList()
+        domain.mediaSources.clear()
+        for (source in sources) {
+            runCatching { source.onDomainClosed() }
+        }
+    }
+
     private fun attachPendingSources(domain: DomainInstance) {
         val pending = this.pendingSources.remove(domain.id) ?: return
-        domain.mediaSource = pending.firstOrNull()
+        // 绑定恢复前可能有多个核心在等待，全部按顺序压入源栈
+        for (source in pending) {
+            domain.mediaSources.remove(source)
+            domain.mediaSources.addLast(source)
+        }
     }
 
     private fun ensureLoaded(level: ServerLevel) {

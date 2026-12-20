@@ -24,8 +24,9 @@ object OpMakeMatrix : ConstMediaAction {
             is Vec3Iota -> return arg.vec3.asSimpleMatrix.asActionResult
             is ListIota -> {
                 val list = arg.list
+                // 空列表无法构成有效矩阵，统一要求行列均为正数
                 if (!list.nonEmpty)
-                    return SimpleMatrix(0, 0).asActionResult
+                    throw MishapInvalidIota.ofType(arg, 0, "possible_matrix")
 
                 val numRows = when (val car = list.car) {
                     is DoubleIota -> 1
@@ -34,6 +35,8 @@ object OpMakeMatrix : ConstMediaAction {
                     else -> throw MishapInvalidIota.ofType(arg, 0, "possible_matrix")
                 }
                 val numCols = list.size()
+                if (numRows <= 0 || numCols <= 0)
+                    throw MishapInvalidIota.ofType(arg, 0, "possible_matrix")
 
                 val maxSize = MoreIotasConfig.maxMatrixSize
                 if (numRows > maxSize || numCols > maxSize)
@@ -61,6 +64,8 @@ object OpMakeMatrix : ConstMediaAction {
                                 matrix.set(row, col, innerIota.double)
                             }
                         }
+                        // 混合类型的列表必须报错，而不是静默留下 0
+                        else -> throw MishapInvalidIota.ofType(arg, 0, "possible_matrix")
                     }
                 }
 

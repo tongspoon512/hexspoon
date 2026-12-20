@@ -39,13 +39,15 @@ public final class HexCreatingClientRegistration {
             pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks.IOTA_READER,
             (lines, state, pos, observer, world, direction) -> {
                 if (world.getBlockEntity(pos) instanceof pub.pigeon.yggdyy.hexcreating.blocks.iotareader.IotaReaderBlockEntity be
-                    && be.getReadBehaviour() != null && be.getReadBehaviour().getTargetIota() != null) {
-                    lines.add(new com.mojang.datafixers.util.Pair<>(
-                        new net.minecraft.world.item.ItemStack(
-                            pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks.IOTA_READER),
-                        at.petrak.hexcasting.api.casting.iota.IotaType.getDisplay(
-                            (net.minecraft.nbt.CompoundTag) at.petrak.hexcasting.api.casting.iota.IotaType.serialize(
-                                be.getReadBehaviour().getTargetIota()))));
+                    && be.getReadBehaviour() != null) {
+                    // 客户端直接使用原始标签显示，不依赖 ServerLevel 反序列化。
+                    var tag = be.getReadBehaviour().getTargetIotaTag();
+                    if (tag != null) {
+                        lines.add(new com.mojang.datafixers.util.Pair<>(
+                            new net.minecraft.world.item.ItemStack(
+                                pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks.IOTA_READER),
+                            at.petrak.hexcasting.api.casting.iota.IotaType.getDisplay(tag)));
+                    }
                 }
             });
         at.petrak.hexcasting.api.client.ScryingLensOverlayRegistry.addDisplayer(
@@ -55,9 +57,7 @@ public final class HexCreatingClientRegistration {
                     lines.add(new com.mojang.datafixers.util.Pair<>(
                         new net.minecraft.world.item.ItemStack(
                             pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks.IOTA_WRITER),
-                        at.petrak.hexcasting.api.casting.iota.IotaType.getDisplay(
-                            (net.minecraft.nbt.CompoundTag) at.petrak.hexcasting.api.casting.iota.IotaType.serialize(
-                                be.getIota()))));
+                        at.petrak.hexcasting.api.casting.iota.IotaType.getDisplay(be.getIotaTag())));
                 }
             });
         at.petrak.hexcasting.api.client.ScryingLensOverlayRegistry.addDisplayer(

@@ -43,7 +43,14 @@ public class DomainCoreBlockEntity extends SmartBlockEntity implements DomainMed
     private static final String TAG_TANK_AMOUNT = "TankAmount";
 
     private final FluidTank tank = new FluidTank(CAPACITY_MB,
-        stack -> stack.isEmpty() || stack.getFluid() == HexCreatingFluids.MEDIA);
+        stack -> stack.isEmpty() || isMediaFluid(stack.getFluid()));
+
+    /**
+     * 管道与桶送来的可能是源流体，也可能是流动变体，两者都要接受。
+     */
+    private static boolean isMediaFluid(net.minecraft.world.level.material.Fluid fluid) {
+        return fluid == HexCreatingFluids.MEDIA || fluid == HexCreatingFluids.FLOWING_MEDIA;
+    }
 
     /**
      * 26.1 的流体能力类型是 ResourceHandler；Create 的管道通过该能力读写罐体。
@@ -71,7 +78,7 @@ public class DomainCoreBlockEntity extends SmartBlockEntity implements DomainMed
 
         @Override
         public boolean isValid(int index, FluidResource resource) {
-            return resource.isEmpty() || resource.getFluid() == HexCreatingFluids.MEDIA;
+            return resource.isEmpty() || isMediaFluid(resource.getFluid());
         }
 
         @Override
@@ -216,7 +223,7 @@ public class DomainCoreBlockEntity extends SmartBlockEntity implements DomainMed
 
     private boolean fill(int mB) {
         FluidStack fluid = this.tank.getFluid();
-        if (!fluid.isEmpty() && fluid.getFluid() != HexCreatingFluids.MEDIA) {
+        if (!fluid.isEmpty() && !isMediaFluid(fluid.getFluid())) {
             return false;
         }
         int space = CAPACITY_MB - fluid.getAmount();
@@ -234,7 +241,7 @@ public class DomainCoreBlockEntity extends SmartBlockEntity implements DomainMed
     @Override
     public long extractMedia(long cost, boolean simulate) {
         FluidStack fluid = this.tank.getFluid();
-        if (fluid.isEmpty() || fluid.getFluid() != HexCreatingFluids.MEDIA) {
+        if (fluid.isEmpty() || !isMediaFluid(fluid.getFluid())) {
             return 0;
         }
         long available = fluid.getAmount() * 10_000L / 81L;

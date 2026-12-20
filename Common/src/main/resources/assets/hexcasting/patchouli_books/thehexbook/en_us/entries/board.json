@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.board.title",
   "icon": "hexcreating:board",
   "category": "hexcasting:items",

@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.liquid_soul.title",
   "icon": "hexcreating:raw_soul",
   "category": "hexcasting:items",

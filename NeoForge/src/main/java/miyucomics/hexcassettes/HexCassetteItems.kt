@@ -26,17 +26,21 @@ class CassetteItem(properties: Properties) : Item(properties) {
     override fun finishUsingItem(stack: ItemStack, level: Level, entity: LivingEntity): ItemStack {
         if (level.isClientSide) {
             level.playSound(entity, entity.x, entity.y, entity.z, HexCassetteSounds.CASSETTE_INSERT, SoundSource.PLAYERS, 1f, 1f)
-        } else if (entity is ServerPlayer) {
+            return super.finishUsingItem(stack, level, entity)
+        }
+        if (entity is ServerPlayer) {
             val state = entity.cassetteState
             val maxCassettes = HexSpoonConfig.server().maxCassettes()
-            if (state.owned < maxCassettes) {
-                CassetteTrigger.TAPE_WORM.trigger(entity)
-                state.owned += 1
-                if (state.owned == maxCassettes) {
-                    CassetteTrigger.FULL_ARSENAL.trigger(entity)
-                }
-                state.sync(entity)
+            if (state.owned >= maxCassettes) {
+                // 槽位已满：返回副本以触发服务端同步，抵消客户端预测消耗
+                return stack.copy()
             }
+            CassetteTrigger.TAPE_WORM.trigger(entity)
+            state.owned += 1
+            if (state.owned == maxCassettes) {
+                CassetteTrigger.FULL_ARSENAL.trigger(entity)
+            }
+            state.sync(entity)
         }
         return super.finishUsingItem(stack, level, entity)
     }

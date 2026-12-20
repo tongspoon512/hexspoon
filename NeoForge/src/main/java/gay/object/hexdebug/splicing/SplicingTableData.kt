@@ -165,6 +165,23 @@ open class ReadList(
     }
 }
 
+private fun requireSelectionInBounds(selection: Selection, list: List<Iota>) {
+    when (selection) {
+        is Selection.Range -> require(selection.start >= 0 && selection.end <= list.lastIndex) {
+            "Splicing table selection out of bounds: $selection"
+        }
+        is Selection.Edge -> require(selection.index >= 0 && selection.index <= list.size) {
+            "Splicing table edge out of bounds: ${selection.index}"
+        }
+    }
+}
+
+private fun requireRangeInBounds(selection: Selection.Range, list: List<Iota>) {
+    require(selection.start >= 0 && selection.end <= list.lastIndex) {
+        "Splicing table range out of bounds: $selection"
+    }
+}
+
 open class ReadWriteList(
     player: ServerPlayer,
     level: ServerLevel,
@@ -181,17 +198,20 @@ open class ReadWriteList(
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) =
             selection != null && view.run { isListReadable && isListWritable }
 
-        override fun convert(data: SplicingTableData) = data.run {
-            ReadWriteList(
-                player!!,
-                level,
-                undoStack,
-                selection!!,
-                viewStartIndex,
-                list!!,
-                listWriter!!,
-                clipboard,
-                clipboardWriter,
+        override fun convert(data: SplicingTableData): ReadWriteList {
+            val sel = data.selection!!
+            val items = data.list!!
+            requireSelectionInBounds(sel, items)
+            return ReadWriteList(
+                data.player!!,
+                data.level,
+                data.undoStack,
+                sel,
+                data.viewStartIndex,
+                items,
+                data.listWriter!!,
+                data.clipboard,
+                data.clipboardWriter,
             )
         }
     }
@@ -212,17 +232,20 @@ class ReadWriteListFromClipboard(
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) =
             selection != null && view.run { isListReadable && isListWritable && isClipboardReadable }
 
-        override fun convert(data: SplicingTableData) = data.run {
-            ReadWriteListFromClipboard(
-                player!!,
-                level,
-                undoStack,
-                selection!!,
-                viewStartIndex,
-                list!!,
-                listWriter!!,
-                clipboard!!,
-                clipboardWriter,
+        override fun convert(data: SplicingTableData): ReadWriteListFromClipboard {
+            val sel = data.selection!!
+            val items = data.list!!
+            requireSelectionInBounds(sel, items)
+            return ReadWriteListFromClipboard(
+                data.player!!,
+                data.level,
+                data.undoStack,
+                sel,
+                data.viewStartIndex,
+                items,
+                data.listWriter!!,
+                data.clipboard!!,
+                data.clipboardWriter,
             )
         }
     }
@@ -243,17 +266,21 @@ open class ReadWriteListRange(
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) =
             selection is Selection.Range && view.run { isListReadable && isListWritable }
 
-        override fun convert(data: SplicingTableData) = data.run {
-            ReadWriteListRange(
-                player!!,
-                level,
-                undoStack,
-                selection as Selection.Range,
-                viewStartIndex,
-                list!!,
-                listWriter!!,
-                clipboard,
-                clipboardWriter,
+        override fun convert(data: SplicingTableData): ReadWriteListRange {
+            val sel = data.selection as? Selection.Range
+                ?: throw IllegalArgumentException("Splicing table selection is not a range")
+            val items = data.list!!
+            requireRangeInBounds(sel, items)
+            return ReadWriteListRange(
+                data.player!!,
+                data.level,
+                data.undoStack,
+                sel,
+                data.viewStartIndex,
+                items,
+                data.listWriter!!,
+                data.clipboard,
+                data.clipboardWriter,
             )
         }
     }
@@ -274,17 +301,21 @@ class ReadWriteListRangeToClipboard(
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) =
             selection is Selection.Range && view.run { isListReadable && isListWritable && isClipboardWritable }
 
-        override fun convert(data: SplicingTableData) = data.run {
-            ReadWriteListRangeToClipboard(
-                player!!,
-                level,
-                undoStack,
-                selection as Selection.Range,
-                viewStartIndex,
-                list!!,
-                listWriter!!,
-                clipboard,
-                clipboardWriter!!,
+        override fun convert(data: SplicingTableData): ReadWriteListRangeToClipboard {
+            val sel = data.selection as? Selection.Range
+                ?: throw IllegalArgumentException("Splicing table selection is not a range")
+            val items = data.list!!
+            requireRangeInBounds(sel, items)
+            return ReadWriteListRangeToClipboard(
+                data.player!!,
+                data.level,
+                data.undoStack,
+                sel,
+                data.viewStartIndex,
+                items,
+                data.listWriter!!,
+                data.clipboard,
+                data.clipboardWriter!!,
             )
         }
     }
@@ -305,17 +336,21 @@ class ReadListRangeToClipboard(
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) =
             selection is Selection.Range && view.run { isListReadable && isClipboardWritable }
 
-        override fun convert(data: SplicingTableData) = data.run {
-            ReadListRangeToClipboard(
-                player!!,
-                level,
-                undoStack,
-                selection as Selection.Range,
-                viewStartIndex,
-                list!!,
-                listWriter,
-                clipboard,
-                clipboardWriter!!,
+        override fun convert(data: SplicingTableData): ReadListRangeToClipboard {
+            val sel = data.selection as? Selection.Range
+                ?: throw IllegalArgumentException("Splicing table selection is not a range")
+            val items = data.list!!
+            requireRangeInBounds(sel, items)
+            return ReadListRangeToClipboard(
+                data.player!!,
+                data.level,
+                data.undoStack,
+                sel,
+                data.viewStartIndex,
+                items,
+                data.listWriter,
+                data.clipboard,
+                data.clipboardWriter!!,
             )
         }
     }

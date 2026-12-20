@@ -9,7 +9,22 @@ public class MatrixExponentials {
     private MatrixExponentials() {
     }
 
+    /** 缩放平方消去的最大次数；超过后矩阵指数会溢出为无穷大，且计算成本过高。 */
+    private static final int MAX_SCALE_POWER = 64;
+
     public static SimpleMatrix matrixExponential(SimpleMatrix A) {
+        // 先检查所有元素有限并计算最大绝对值，避免 NaN/Infinity 进入缩放与平方循环
+        double maxAbs = 0.0;
+        for (int r = 0; r < A.getNumRows(); r++) {
+            for (int c = 0; c < A.getNumCols(); c++) {
+                double value = A.get(r, c);
+                if (!Double.isFinite(value)) {
+                    throw new IllegalArgumentException("matrix exponential requires finite entries");
+                }
+                maxAbs = Math.max(maxAbs, Math.abs(value));
+            }
+        }
+
         // constants for pade approximation
         final double c0 = 1.0;
         final double c1 = 0.5;
@@ -26,7 +41,10 @@ public class MatrixExponentials {
         final double c12 = 2.8101705462199615E-15;
         final double c13 = 1.5440497506703084E-17;
 
-        int j = Math.max(0, 1 + (int) Math.floor(Math.log(A.elementMaxAbs()) / Math.log(2)));
+        int j = maxAbs <= 0.0 ? 0 : Math.max(0, 1 + (int) Math.floor(Math.log(maxAbs) / Math.log(2)));
+        if (j > MAX_SCALE_POWER) {
+            throw new IllegalArgumentException("matrix exponential overflow");
+        }
         SimpleMatrix As = A.scale(1 / Math.pow(2, j)); // scaled version of A
         int n = A.getNumRows();
 

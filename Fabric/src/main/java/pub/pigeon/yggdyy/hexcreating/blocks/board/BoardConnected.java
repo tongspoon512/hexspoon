@@ -100,6 +100,17 @@ public final class BoardConnected {
         return dot(ref.pos(), x) * 4 + ref.slot() % 4;
     }
 
+    /**
+     * 可视行的槽位数量（每列板子贡献 4 个槽位）。
+     */
+    public int rowWidth() {
+        java.util.Set<Integer> xs = new java.util.HashSet<>();
+        for (SlotRef ref : slots) {
+            xs.add(dot(ref.pos(), x));
+        }
+        return Math.max(4, xs.size() * 4);
+    }
+
     public int getIndex(BlockPos pos, int slot) {
         for (int i = 0; i < slots.size(); i++) {
             SlotRef ref = slots.get(i);
@@ -245,6 +256,44 @@ public final class BoardConnected {
                 }
             }
             return out;
+        }
+
+        public boolean canMoveRow(int deltaRows) {
+            int shift = deltaRows * boards.rowWidth();
+            if (shift == 0 || l + shift < 0 || r + shift >= boards.slots.size()) {
+                return false;
+            }
+            for (int i = l; i <= r; i++) {
+                int target = i + shift;
+                if ((target < l || target > r) && !boards.isEmpty(target)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public void moveRow(int deltaRows) {
+            if (!canMoveRow(deltaRows)) {
+                return;
+            }
+            int shift = deltaRows * boards.rowWidth();
+            if (shift > 0) {
+                for (int i = r; i >= l; i--) {
+                    boards.getSlotHandler(i + shift).setStack(boards.getSlotHandler(i).getStack());
+                }
+                for (int i = l; i <= r && i < l + shift; i++) {
+                    boards.getSlotHandler(i).setStack(ItemStack.EMPTY);
+                }
+            } else {
+                for (int i = l; i <= r; i++) {
+                    boards.getSlotHandler(i + shift).setStack(boards.getSlotHandler(i).getStack());
+                }
+                for (int i = r; i >= l && i > r + shift; i--) {
+                    boards.getSlotHandler(i).setStack(ItemStack.EMPTY);
+                }
+            }
+            l += shift;
+            r += shift;
         }
 
         public int leftSlotRow() {

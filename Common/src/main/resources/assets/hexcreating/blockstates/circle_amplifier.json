@@ -1,29 +1,56 @@
 {
   "variants": {
-    "facing=down": {
+    "facing=down,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
       "x": 180
     },
-    "facing=up": {
+    "facing=up,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
       "x": 0
     },
-    "facing=north": {
+    "facing=north,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
       "x": 90
     },
-    "facing=south": {
+    "facing=south,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
       "x": 90,
       "y": 180
     },
-    "facing=east": {
+    "facing=east,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
       "x": 90,
       "y": 90
     },
-    "facing=west": {
+    "facing=west,energized=false": {
       "model": "hexcreating:block/circle_amplifier_base",
+      "x": 90,
+      "y": 270
+    },
+    "facing=down,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
+      "x": 180
+    },
+    "facing=up,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
+      "x": 0
+    },
+    "facing=north,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
+      "x": 90
+    },
+    "facing=south,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west,energized=true": {
+      "model": "hexcreating:block/circle_amplifier_work",
       "x": 90,
       "y": 270
     }

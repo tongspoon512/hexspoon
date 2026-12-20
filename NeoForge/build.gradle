@@ -17,7 +17,8 @@ repositories {
     }
 }
 
-// 离线开发类路径：直接复用本机 NeoForge 26.1.2 实例的合并 jar 与 libraries。
+// 离线开发类路径：默认复用本机 NeoForge 26.1.2 实例（~/instances）的合并 jar 与 libraries。
+// 以下路径均可用 gradle.properties 或 -P 属性覆盖，见 gradle.properties 与 README「NeoForge 离线构建前置」。
 def homeDir = System.getProperty('user.home')
 def localPatchedJar = file(findProperty('neoForgeLocalPatchedJar')
     ?: "$homeDir/instances/libraries/net/neoforged/minecraft-client-patched/26.1.2.85/minecraft-client-patched-26.1.2.85.jar")
@@ -29,6 +30,10 @@ def localLibrariesDir = file(findProperty('neoForgeLocalLibraries')
     ?: "$homeDir/instances/libraries")
 def localVersionJsonFile = file(findProperty('neoForgeLocalVersionJson')
     ?: "$homeDir/instances/versions/26.1.2-NeoForge/26.1.2-NeoForge.json")
+
+if (!localMcJar.exists() || !localUniversalJar.exists()) {
+    logger.warn("NeoForge 离线依赖缺失，请检查 neoForgeLocal* 属性：mc=${localMcJar}, universal=${localUniversalJar}")
+}
 
 def localLibraryJars = []
 if (localVersionJsonFile.exists()) {
@@ -59,8 +64,18 @@ dependencies {
     implementation "com.google.code.findbugs:jsr305:3.0.1"
 
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
+    def neoModsDir = new File("$homeDir/instances/versions/26.1.2-NeoForge/mods")
     def kffJar = file(findProperty('kotlinForForgeJar')
-        ?: "$homeDir/instances/versions/26.1.2-NeoForge/mods/kotlinforforge-6.5.0-all.jar")
+        ?: "$neoModsDir/kotlinforforge-6.5.0-all.jar")
+    if (!kffJar.exists()) {
+        // 默认版本缺失时，回退匹配本机 mods 目录中任意 kotlinforforge-*-all.jar
+        def candidates = neoModsDir.exists()
+            ? neoModsDir.listFiles({ d, name -> name ==~ /kotlinforforge-.*-all\.jar/ } as FilenameFilter)
+            : null
+        if (candidates) {
+            kffJar = candidates.sort { it.name }.last()
+        }
+    }
     if (kffJar.exists()) {
         compileOnly files(kffJar)
     }
@@ -85,7 +100,16 @@ dependencies {
 
     // Create: Adapted（可选软依赖）
     def createNeoForgeJar = file(findProperty('createNeoForgeJar')
-        ?: "$homeDir/instances/versions/26.1.2-NeoForge/mods/create-adapted-26.1.2-1.31-public-external-assets.jar")
+        ?: "$neoModsDir/create-adapted-26.1.2-1.31-public-external-assets.jar")
+    if (!createNeoForgeJar.exists()) {
+        // 默认文件名缺失时，回退匹配本机 mods 目录中任意 create-adapted-*.jar
+        def candidates = neoModsDir.exists()
+            ? neoModsDir.listFiles({ d, name -> name ==~ /create-adapted-.*\.jar/ } as FilenameFilter)
+            : null
+        if (candidates) {
+            createNeoForgeJar = candidates.sort { it.name }.last()
+        }
+    }
     if (createNeoForgeJar.exists()) {
         compileOnly files(createNeoForgeJar)
     }

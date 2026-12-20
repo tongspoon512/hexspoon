@@ -117,6 +117,19 @@ public class IotaWireConnectorBlock extends Block implements EntityBlock, IWrenc
     }
 
     @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        // 玩家破坏、爆炸、活塞等所有移除路径都要断开线缆并返还线缆物品。
+        if (level.getBlockEntity(pos) instanceof ConnectorBlockEntity connector) {
+            for (BooleanProperty property : IotaWireConnectorPropertyHelper.getAllProperty()) {
+                if (state.getValue(property)) {
+                    connector.connectorFor(property).disConnectAll();
+                }
+            }
+        }
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
     public void playerDestroy(Level level, net.minecraft.world.entity.player.Player player, BlockPos pos,
         BlockState state, @Nullable BlockEntity blockEntity, ItemStack tool) {
         super.playerDestroy(level, player, pos, state, blockEntity, tool);
@@ -296,8 +309,11 @@ public class IotaWireConnectorBlock extends Block implements EntityBlock, IWrenc
                 Direction face = IotaWireConnectorPropertyHelper.getDirByProperty(
                     propertyFor(connector.terminal.terminalId));
                 BlockPos neighbour = this.getBlockPos().relative(face);
-                IotaNetProcessor.trySendIotaPack(pack.copyWithSameId(), connector.terminal, neighbour,
-                    serverLevel);
+                // 不把数据包回发给来源方块，避免相邻端子自环。
+                if (!neighbour.equals(from.blockEntity.getBlockPos())) {
+                    IotaNetProcessor.trySendIotaPack(pack.copyWithSameId(), connector.terminal, neighbour,
+                        serverLevel);
+                }
                 return true;
             }
             return false;

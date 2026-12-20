@@ -5,6 +5,7 @@ import at.petrak.hexcasting.api.casting.iota.Iota;
 import at.petrak.hexcasting.api.casting.iota.IotaType;
 import dev.hexspoon.network.MsgPullClipboardS2C;
 import at.petrak.hexcasting.xplat.IXplatAbstractions;
+import dev.hexspoon.api.HexSpoonConfig;
 import dev.hexspoon.api.HexSpoonNetworking;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -20,10 +21,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.util.function.Predicate;
 
 /**
  * /hexParse —— 按 HexParseMod 的命令格式导入 / 导出 iota 列表文本。
@@ -33,22 +37,33 @@ import javax.annotation.Nullable;
  */
 public class HexParseCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        // 权限等级读取服务端配置，默认 OP 2；share 子命令单独限制
+        var mainLevel = HexSpoonConfig.INSTANCE.server().hexParsePermissionLevel();
+        var shareLevel = HexSpoonConfig.INSTANCE.server().hexParseSharePermissionLevel();
+        Predicate<CommandSourceStack> mainPerm = source -> source.permissions()
+            .hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(mainLevel)));
+        Predicate<CommandSourceStack> sharePerm = source -> source.permissions()
+            .hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(shareLevel)));
+
         var main = Commands.literal("hexParse");
 
-        main.then(Commands.literal("read").executes(ctx -> read(ctx, false)));
-        main.then(Commands.literal("read_signatures").executes(ctx -> read(ctx, true)));
-        main.then(Commands.literal("share").executes(HexParseCommand::share));
+        main.then(Commands.literal("read").requires(mainPerm).executes(ctx -> read(ctx, false)));
+        main.then(Commands.literal("read_signatures").requires(mainPerm).executes(ctx -> read(ctx, true)));
+        main.then(Commands.literal("share").requires(sharePerm).executes(HexParseCommand::share));
 
         main.then(Commands.literal("clipboard")
+            .requires(mainPerm)
             .executes(ctx -> pullClipboard(ctx, MsgPullClipboardS2C.MODE_DEFAULT))
             .then(Commands.argument("rename", StringArgumentType.string())
                 .executes(ctx -> pullClipboard(ctx, MsgPullClipboardS2C.MODE_DEFAULT))));
         main.then(Commands.literal("clipboard_angles")
+            .requires(mainPerm)
             .executes(ctx -> pullClipboard(ctx, MsgPullClipboardS2C.MODE_ANGLES))
             .then(Commands.argument("rename", StringArgumentType.string())
                 .executes(ctx -> pullClipboard(ctx, MsgPullClipboardS2C.MODE_ANGLES))));
 
         main.then(Commands.argument("code", StringArgumentType.string())
+            .requires(mainPerm)
             .executes(HexParseCommand::write)
             .then(Commands.argument("rename", StringArgumentType.string())
                 .executes(HexParseCommand::write)));
@@ -109,7 +124,10 @@ public class HexParseCommand {
         Iota root;
         try {
             root = IotaCode.parseCode(code, player);
-        } catch (Throwable e) {
+            // 服务端写入前二次校验，确保不绕过字符串/矩阵上限
+            IotaCode.validateForWrite(root);
+        } catch (Exception e) {
+            // 只捕获 Exception，不吞掉 Error
             player.sendSystemMessage(Component.literal("Parse error: " + e.getMessage())
                 .withStyle(ChatFormatting.RED));
             return;

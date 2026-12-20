@@ -8,6 +8,7 @@ import com.zurrtum.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -28,11 +29,32 @@ public class IotaWriteBlockEntity extends KineticBlockEntity implements IIotaTer
 
     private final IotaTerminal terminal = new IotaTerminal(this, 0);
     private Iota iota = new NullIota();
+    // 原始序列化标签：客户端显示用，也用于 level 尚未赋值时的延迟反序列化。
+    @Nullable
+    private CompoundTag iotaTag;
     @Nullable
     private IotaWriteBehaviour writeBehaviour;
 
     public IotaWriteBlockEntity(BlockPos pos, BlockState state) {
         super(HexCreatingBlockEntities.IOTA_WRITER, pos, state);
+    }
+
+    @Override
+    public void setLevel(Level level) {
+        super.setLevel(level);
+        this.resolvePendingIota();
+    }
+
+    private void resolvePendingIota() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.iotaTag == null) {
+            return;
+        }
+        CompoundTag saved = this.iotaTag;
+        this.iotaTag = null;
+        Iota read = IotaType.deserialize(saved, serverLevel);
+        if (read != null) {
+            this.iota = read;
+        }
     }
 
     @Override
@@ -49,7 +71,15 @@ public class IotaWriteBlockEntity extends KineticBlockEntity implements IIotaTer
     }
 
     public Iota getIota() {
+        this.resolvePendingIota();
         return this.iota;
+    }
+
+    public CompoundTag getIotaTag() {
+        if (this.iotaTag != null) {
+            return this.iotaTag.copy();
+        }
+        return IotaType.serialize(this.iota);
     }
 
     public @Nullable IotaWriteBehaviour getWriteBehaviour() {
@@ -64,6 +94,7 @@ public class IotaWriteBlockEntity extends KineticBlockEntity implements IIotaTer
     @Override
     public boolean tryReceiveIotaPack(IotaPack pack, IotaTerminal from, IotaTerminal to) {
         this.iota = pack.iota;
+        this.iotaTag = IotaType.serialize(pack.iota);
         this.sync();
         return true;
     }
@@ -85,7 +116,7 @@ public class IotaWriteBlockEntity extends KineticBlockEntity implements IIotaTer
         super.write(output, clientPacket);
         CompoundTag tag = new CompoundTag();
         this.terminal.writeNbt(tag);
-        tag.put(IOTA_KEY, IotaType.serialize(this.iota));
+        tag.put(IOTA_KEY, this.getIotaTag());
         output.store(TAG_KEY, CompoundTag.CODEC, tag);
     }
 
@@ -94,13 +125,10 @@ public class IotaWriteBlockEntity extends KineticBlockEntity implements IIotaTer
         super.read(input, clientPacket);
         CompoundTag tag = input.read(TAG_KEY, CompoundTag.CODEC).orElseGet(CompoundTag::new);
         this.terminal.readNbt(tag);
-        if (this.level instanceof ServerLevel serverLevel) {
-            tag.getCompound(IOTA_KEY).ifPresent(saved -> {
-                Iota read = IotaType.deserialize(saved, serverLevel);
-                if (read != null) {
-                    this.iota = read;
-                }
-            });
+        this.iota = new NullIota();
+        this.iotaTag = tag.getCompound(IOTA_KEY).map(CompoundTag::copy).orElse(null);
+        if (!clientPacket) {
+            this.resolvePendingIota();
         }
     }
 }

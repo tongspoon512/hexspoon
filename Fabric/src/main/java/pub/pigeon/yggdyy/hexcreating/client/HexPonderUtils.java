@@ -75,8 +75,9 @@ public final class HexPonderUtils {
             Field field = TextWindowElement.class.getDeclaredField("textGetter");
             field.setAccessible(true);
             field.set(element, text);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Unable to set ponder text getter", e);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 反射失败时退回公共 Builder API 写入静态文本，避免整个 Ponder 场景构建崩溃。
+            element.builder(scene.getScene()).text(text.get());
         }
         scene.addInstruction(new TextInstruction(element, duration));
     }
@@ -276,21 +277,22 @@ public final class HexPonderUtils {
         }
 
         public void show(int duration, int per, List<PonderPalette> colors) {
-            if (strokes.isEmpty()) {
+            if (strokes.isEmpty() || duration <= 0) {
                 return;
             }
             if (colors.isEmpty()) {
                 show(duration, per, List.of(PonderPalette.FAST));
                 return;
             }
-            if (per < 0 || per * strokes.size() >= duration) {
-                show(duration, duration / strokes.size(), colors);
-                return;
+            // 防止 per * strokes.size() 溢出或退化为 0 导致无限递归。
+            int actualPer = per;
+            if (actualPer < 0 || (long) actualPer * strokes.size() >= duration) {
+                actualPer = Math.max(1, duration / strokes.size());
             }
             for (int i = 0; i < strokes.size(); ++i) {
                 PonderPalette nowColor = i < colors.size() ? colors.get(i) : colors.get(colors.size() - 1);
-                strokes.get(i).color(nowColor, nowColor).show(duration - i * per);
-                scene.idle(per);
+                strokes.get(i).color(nowColor, nowColor).show(Math.max(1, duration - i * actualPer));
+                scene.idle(actualPer);
             }
         }
 

@@ -279,15 +279,17 @@ object ThreeSunsAdriftField {
 
         // 方块：从太阳向下找到每一列的第一个非空气方块。
         // 屋顶、隧道和上层方块会先被命中，从而替下方区域挡住阳光。
+        // 逐方块按中心点判断是否在领域内，避免倾斜三角形的棱柱截面漏判或误判。
         val probeY = (field.minY + field.maxY) / 2.0
         for (x in minX..maxX) {
             for (z in minZ..maxZ) {
-                if (!field.shape.contains(Vec3(x + 0.5, probeY, z + 0.5))) continue
                 val columnCenter = Vec3(x + 0.5, probeY, z + 0.5)
                 val sun = nearestSun(columnCenter, field) ?: continue
                 if (!sun.alive) continue
                 val top = minOf(field.maxY, ceil(sun.pos.y).toInt())
                 for (y in top downTo field.minY) {
+                    val blockCenter = Vec3(x + 0.5, y + 0.5, z + 0.5)
+                    if (!field.shape.contains(blockCenter)) continue
                     val pos = BlockPos(x, y, z)
                     val state = level.getBlockState(pos)
                     if (state.isAir) continue

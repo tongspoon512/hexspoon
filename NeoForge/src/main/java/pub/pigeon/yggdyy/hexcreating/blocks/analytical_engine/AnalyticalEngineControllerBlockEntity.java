@@ -1,6 +1,7 @@
 package pub.pigeon.yggdyy.hexcreating.blocks.analytical_engine;
 
 import at.petrak.hexcasting.api.block.HexBlockEntity;
+import at.petrak.hexcasting.api.casting.eval.vm.CastingImage;
 import at.petrak.hexcasting.api.casting.iota.Iota;
 import at.petrak.hexcasting.api.casting.iota.IotaType;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -9,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import pub.pigeon.yggdyy.hexcreating.api.iotanet.IIotaTerminalHost;
@@ -62,6 +64,19 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
     private int selfLoopTicks;
     private long lastSelfLoopTick = -1L;
     private boolean redstonePowered;
+    // 加载时 level 尚未赋值，先缓存原始 NBT，待 level 可用后再反序列化包含 iota 的集合。
+    @Nullable
+    private CompoundTag pendingIotaData;
+    // EMIT 部分成功时按方向保留未发送的数据包，下 tick 仅重试失败方向，避免重复发送。
+    private final java.util.EnumMap<Direction, IotaPack> pendingEmitPacks =
+        new java.util.EnumMap<>(Direction.class);
+    private final java.util.EnumSet<Direction> pendingEmitDone =
+        java.util.EnumSet.noneOf(Direction.class);
+    // 跨图案保留 VM 的括号/转义/userData 状态，避免逐图案执行时丢失 VM 上下文。
+    private int vmParenCount;
+    private List<CastingImage.ParenthesizedIota> vmParenthesized = List.of();
+    private boolean vmEscapeNext;
+    private CompoundTag vmUserData = new CompoundTag();
 
     public AnalyticalEngineControllerBlockEntity(BlockPos pos, BlockState state) {
         super(HexCreatingBlockEntities.ANALYTICAL_ENGINE_CONTROLLER, pos, state);
@@ -75,8 +90,50 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
     // ------------------------------------------------------------------ cluster
 
     @Override
+    public void setLevel(Level level) {
+        super.setLevel(level);
+        this.resolvePendingIotaData();
+    }
+
+    public void ensureLoaded() {
+        this.resolvePendingIotaData();
+    }
+
+    private void resolvePendingIotaData() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.pendingIotaData == null) {
+            return;
+        }
+        CompoundTag tag = this.pendingIotaData;
+        this.pendingIotaData = null;
+        this.loadIotaCollections(tag, serverLevel);
+    }
+
+    @Override
     public AnalyticalEngineCluster cluster() {
         return AnalyticalEngineClusterScanner.scan(this.level, this.worldPosition);
+    }
+
+    public int vmParenCount() {
+        return this.vmParenCount;
+    }
+
+    public List<CastingImage.ParenthesizedIota> vmParenthesized() {
+        return this.vmParenthesized;
+    }
+
+    public boolean vmEscapeNext() {
+        return this.vmEscapeNext;
+    }
+
+    public CompoundTag vmUserData() {
+        return this.vmUserData;
+    }
+
+    public void updateVmState(CastingImage image) {
+        this.vmParenCount = image.getParenCount();
+        this.vmParenthesized = List.copyOf(image.getParenthesized());
+        this.vmEscapeNext = image.getEscapeNext();
+        this.vmUserData = image.getUserData().copy();
     }
 
     public int aluCount() {
@@ -110,7 +167,8 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
             this.error = EngineState.ErrorCode.NONE;
         }
         if (changed) {
-            setChanged();
+            // 集群参数需要同步到客户端（护目镜/显示源），不能只 setChanged。
+            this.sync();
         }
     }
 
@@ -242,12 +300,35 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
         this.pc = 0;
         this.waitTicks = 0;
         this.running = false;
+        this.clearPendingEmit();
         setChanged();
+    }
+
+    public @Nullable IotaPack getPendingEmitPack(Direction direction) {
+        return this.pendingEmitPacks.get(direction);
+    }
+
+    public void setPendingEmitPack(Direction direction, IotaPack pack) {
+        this.pendingEmitPacks.put(direction, pack);
+    }
+
+    public boolean isPendingEmitDone(Direction direction) {
+        return this.pendingEmitDone.contains(direction);
+    }
+
+    public void markPendingEmitDone(Direction direction) {
+        this.pendingEmitDone.add(direction);
+    }
+
+    public void clearPendingEmit() {
+        this.pendingEmitPacks.clear();
+        this.pendingEmitDone.clear();
     }
 
     public void cyclePort(Direction face) {
         int index = face.ordinal();
         this.portModes[index] = this.portModes[index].next();
+        this.clearPendingEmit();
         sync();
     }
 
@@ -473,6 +554,18 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
 
     @Override
     protected void saveModData(CompoundTag tag) {
+        this.resolvePendingIotaData();
+        if (this.pendingIotaData != null) {
+            // level 仍不可用时原样保留 iota 相关数据，避免空数据覆盖存档。
+            for (String key : new String[] {"program", "stack", "input_queue", "output_queue", "vm_image"}) {
+                var saved = this.pendingIotaData.getCompound(key);
+                if (saved.isPresent()) {
+                    tag.put(key, saved.get().copy());
+                }
+            }
+            this.writeScalars(tag);
+            return;
+        }
         CompoundTag programTag = new CompoundTag();
         programTag.putInt("length", this.program.size());
         for (int i = 0; i < this.program.size(); i++) {
@@ -487,6 +580,33 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
         }
         tag.put("stack", stackTag);
 
+        CompoundTag inputQueueTag = new CompoundTag();
+        inputQueueTag.putInt("length", this.inputQueue.size());
+        int inputIndex = 0;
+        for (IotaPack pack : this.inputQueue) {
+            inputQueueTag.put("pack_" + inputIndex++, IotaPack.toNbt(pack));
+        }
+        tag.put("input_queue", inputQueueTag);
+
+        CompoundTag outputQueueTag = new CompoundTag();
+        outputQueueTag.putInt("length", this.outputQueue.size());
+        int outputIndex = 0;
+        for (IotaPack pack : this.outputQueue) {
+            outputQueueTag.put("pack_" + outputIndex++, IotaPack.toNbt(pack));
+        }
+        tag.put("output_queue", outputQueueTag);
+
+        CastingImage vmImage = new CastingImage(this.stack, this.vmParenCount, this.vmParenthesized,
+            this.vmEscapeNext, 0L, this.vmUserData.copy());
+        tag.put("vm_image", vmImage.serializeToNbt());
+
+        this.writeScalars(tag);
+    }
+
+    private void writeScalars(CompoundTag tag) {
+        tag.putInt("alu_count", this.aluCount);
+        tag.putInt("kinetic_count", this.kineticCount);
+        tag.putFloat("rpm", this.rpm);
         tag.putInt("pc", this.pc);
         tag.putLong("media", this.mediaBuffer);
         tag.putString("state", this.state.getSerializedName());
@@ -507,7 +627,44 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
 
     @Override
     protected void loadModData(CompoundTag tag) {
-        ServerLevel serverLevel = this.level instanceof ServerLevel level ? level : null;
+        this.program.clear();
+        this.stack.clear();
+        this.inputQueue.clear();
+        this.outputQueue.clear();
+        this.pendingIotaData = null;
+        if (this.level instanceof ServerLevel serverLevel) {
+            this.loadIotaCollections(tag, serverLevel);
+        } else {
+            // level 可能尚未赋值；先保留原始数据，待 setLevel/ensureLoaded 时再解析。
+            this.pendingIotaData = tag.copy();
+        }
+
+        this.aluCount = tag.getIntOr("alu_count", 0);
+        this.kineticCount = tag.getIntOr("kinetic_count", 0);
+        this.rpm = tag.getFloatOr("rpm", 0.0f);
+        this.pc = tag.getIntOr("pc", 0);
+        this.mediaBuffer = tag.getLongOr("media", 0L);
+        this.state = readEnum(EngineState.State.class, tag.getStringOr("state", "idle"), EngineState.State.IDLE);
+        this.error = readEnum(EngineState.ErrorCode.class, tag.getStringOr("error", "none"),
+            EngineState.ErrorCode.NONE);
+        this.pauseReason = readEnum(EngineState.PauseReason.class,
+            tag.getStringOr("pause_reason", "none"), EngineState.PauseReason.NONE);
+        this.waitTicks = tag.getIntOr("wait_ticks", 0);
+        this.running = tag.getBooleanOr("running", false);
+        this.autoRestart = tag.getBooleanOr("auto_restart", false);
+        this.opAccumulator = tag.getDoubleOr("op_accumulator", 0.0);
+        for (int i = 0; i < 6; i++) {
+            this.portModes[i] = readEnum(PortMode.class, tag.getStringOr("port_" + i, "disabled"),
+                PortMode.DISABLED);
+            this.channels[i] = tag.getStringOr("channel_" + i, DEFAULT_CHANNEL);
+        }
+        for (IotaTerminal terminal : this.terminals) {
+            terminal.readNbt(tag);
+        }
+        this.refreshCooldown = 0;
+    }
+
+    private void loadIotaCollections(CompoundTag tag, ServerLevel serverLevel) {
         this.program.clear();
         CompoundTag programTag = tag.getCompoundOrEmpty("program");
         int programLength = programTag.getIntOr("length", 0);
@@ -534,26 +691,45 @@ public class AnalyticalEngineControllerBlockEntity extends HexBlockEntity
             }
         }
 
-        this.pc = tag.getIntOr("pc", 0);
-        this.mediaBuffer = tag.getLongOr("media", 0L);
-        this.state = readEnum(EngineState.State.class, tag.getStringOr("state", "idle"), EngineState.State.IDLE);
-        this.error = readEnum(EngineState.ErrorCode.class, tag.getStringOr("error", "none"),
-            EngineState.ErrorCode.NONE);
-        this.pauseReason = readEnum(EngineState.PauseReason.class,
-            tag.getStringOr("pause_reason", "none"), EngineState.PauseReason.NONE);
-        this.waitTicks = tag.getIntOr("wait_ticks", 0);
-        this.running = tag.getBooleanOr("running", false);
-        this.autoRestart = tag.getBooleanOr("auto_restart", false);
-        this.opAccumulator = tag.getDoubleOr("op_accumulator", 0.0);
-        for (int i = 0; i < 6; i++) {
-            this.portModes[i] = readEnum(PortMode.class, tag.getStringOr("port_" + i, "disabled"),
-                PortMode.DISABLED);
-            this.channels[i] = tag.getStringOr("channel_" + i, DEFAULT_CHANNEL);
+        this.inputQueue.clear();
+        CompoundTag inputQueueTag = tag.getCompoundOrEmpty("input_queue");
+        int inputLength = inputQueueTag.getIntOr("length", 0);
+        for (int i = 0; i < inputLength && this.inputQueue.size() < MAX_QUEUE; i++) {
+            var packTag = inputQueueTag.getCompound("pack_" + i);
+            if (packTag.isPresent()) {
+                IotaPack pack = IotaPack.fromNbt(packTag.get(), serverLevel);
+                if (pack != null) {
+                    this.inputQueue.addLast(pack);
+                }
+            }
         }
-        for (IotaTerminal terminal : this.terminals) {
-            terminal.readNbt(tag);
+
+        var vmImageTag = tag.getCompound("vm_image");
+        if (vmImageTag.isPresent()) {
+            CastingImage vmImage = CastingImage.loadFromNbt(vmImageTag.get(), serverLevel);
+            this.vmParenCount = vmImage.getParenCount();
+            this.vmParenthesized = List.copyOf(vmImage.getParenthesized());
+            this.vmEscapeNext = vmImage.getEscapeNext();
+            this.vmUserData = vmImage.getUserData().copy();
+        } else {
+            this.vmParenCount = 0;
+            this.vmParenthesized = List.of();
+            this.vmEscapeNext = false;
+            this.vmUserData = new CompoundTag();
         }
-        this.refreshCooldown = 0;
+
+        this.outputQueue.clear();
+        CompoundTag outputQueueTag = tag.getCompoundOrEmpty("output_queue");
+        int outputLength = outputQueueTag.getIntOr("length", 0);
+        for (int i = 0; i < outputLength && this.outputQueue.size() < MAX_QUEUE; i++) {
+            var packTag = outputQueueTag.getCompound("pack_" + i);
+            if (packTag.isPresent()) {
+                IotaPack pack = IotaPack.fromNbt(packTag.get(), serverLevel);
+                if (pack != null) {
+                    this.outputQueue.addLast(pack);
+                }
+            }
+        }
     }
 
     private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {

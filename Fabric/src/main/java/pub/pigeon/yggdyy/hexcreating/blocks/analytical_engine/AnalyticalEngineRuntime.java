@@ -160,16 +160,21 @@ public final class AnalyticalEngineRuntime {
                     return false;
                 }
                 int outputs = 0;
+                int remaining = 0;
                 for (Direction direction : Direction.values()) {
                     if (controller.getPortMode(direction) == PortMode.OUTPUT) {
                         outputs++;
+                        // 只统计尚未成功发送的方向，避免部分成功后重试被带宽检查卡死。
+                        if (!controller.isPendingEmitDone(direction)) {
+                            remaining++;
+                        }
                     }
                 }
                 if (outputs == 0) {
                     controller.setPauseReason(EngineState.PauseReason.OUT_BLOCKED);
                     return false;
                 }
-                if (controller.getPacketsThisTick() + outputs > MAX_PACKS_PER_TICK) {
+                if (controller.getPacketsThisTick() + remaining > MAX_PACKS_PER_TICK) {
                     // Out of bandwidth this tick; retry the same instruction next tick.
                     return false;
                 }
@@ -180,6 +185,7 @@ public final class AnalyticalEngineRuntime {
                     }
                     return false;
                 }
+                controller.clearPendingEmit();
                 controller.getStack().remove(controller.getStack().size() - 1);
                 controller.setPc(pc + 1);
                 return true;
@@ -199,29 +205,51 @@ public final class AnalyticalEngineRuntime {
         if (!(controller.getLevel() instanceof ServerLevel level)) {
             return false;
         }
-        boolean sent = false;
+        int outputs = 0;
+        int successCount = 0;
+        int newlySent = 0;
         for (Direction direction : Direction.values()) {
             if (controller.getPortMode(direction) != PortMode.OUTPUT) {
                 continue;
             }
-            Set<String> headInfo = new java.util.LinkedHashSet<>();
-            headInfo.add(AnalyticalEngineControllerBlockEntity.CHANNEL_PREFIX
-                + controller.getChannel(direction));
-            // Origin marker lets this controller spot a same-channel feedback loop.
-            headInfo.add(AnalyticalEngineControllerBlockEntity.originKey(controller.getBlockPos()));
-            IotaPack pack = IotaPack.createNew(value, headInfo);
-            controller.addPacketsThisTick(1);
+            outputs++;
+            if (controller.isPendingEmitDone(direction)) {
+                // 本指令此前已成功发送过该方向，重试时跳过。
+                successCount++;
+                continue;
+            }
+            // 失败方向沿用上次创建的数据包（相同 id 与频道），避免重试时重复发送已成功方向。
+            IotaPack pack = controller.getPendingEmitPack(direction);
+            if (pack == null) {
+                Set<String> headInfo = new java.util.LinkedHashSet<>();
+                headInfo.add(AnalyticalEngineControllerBlockEntity.CHANNEL_PREFIX
+                    + controller.getChannel(direction));
+                // Origin marker lets this controller spot a same-channel feedback loop.
+                headInfo.add(AnalyticalEngineControllerBlockEntity.originKey(controller.getBlockPos()));
+                pack = IotaPack.createNew(value, headInfo);
+                controller.setPendingEmitPack(direction, pack);
+            }
             BlockPos target = controller.getBlockPos().relative(direction);
-            sent |= IotaNetProcessor.trySendIotaPack(pack,
-                controller.getTerminals().get(direction.ordinal()), target, level);
+            if (IotaNetProcessor.trySendIotaPack(pack.copyWithSameId(),
+                controller.getTerminals().get(direction.ordinal()), target, level)) {
+                successCount++;
+                newlySent++;
+                controller.markPendingEmitDone(direction);
+            }
         }
-        return sent;
+        // 只统计本次实际成功发送的数据包。
+        if (newlySent > 0) {
+            controller.addPacketsThisTick(newlySent);
+        }
+        return outputs > 0 && successCount == outputs;
     }
 
     private static boolean applyPattern(AnalyticalEngineControllerBlockEntity controller, ServerLevel level,
                                         AnalyticalEngineCluster cluster, PatternIota pattern) {
         List<Iota> seed = new ArrayList<>(controller.getStack());
-        CastingImage image = new CastingImage(seed, 0, List.of(), false, 0L, new CompoundTag());
+        // 复用控制器保存的 VM 状态（括号/转义/userData），而非每个图案都从空白状态开始。
+        CastingImage image = new CastingImage(seed, controller.vmParenCount(), controller.vmParenthesized(),
+            controller.vmEscapeNext(), 0L, controller.vmUserData().copy());
         AnalyticalEngineCastEnv env = new AnalyticalEngineCastEnv(controller, level);
 
         // Patterns that need a caster context are not circle-safe; refuse them like a circle does.
@@ -250,6 +278,7 @@ public final class AnalyticalEngineRuntime {
             return false;
         }
 
+        controller.updateVmState(vm.getImage());
         List<Iota> result = new ArrayList<>(vm.getImage().getStack());
         if (result.size() > cluster.stackDepth()) {
             overflow(controller);
@@ -363,6 +392,7 @@ public final class AnalyticalEngineRuntime {
         controller.getProgram().clear();
         controller.getProgram().addAll(program);
         controller.getStack().clear();
+        controller.clearPendingEmit();
         controller.setPc(0);
         controller.setWaitTicks(0);
         controller.setRunning(false);

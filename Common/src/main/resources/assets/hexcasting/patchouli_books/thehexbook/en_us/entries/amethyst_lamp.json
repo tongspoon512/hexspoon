@@ -7,6 +7,12 @@
       ]
     }
   ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
   "name": "hexcreating.page.amethyst_lamp.title",
   "icon": "hexcreating:amethyst_lamp",
   "category": "hexcasting:items",

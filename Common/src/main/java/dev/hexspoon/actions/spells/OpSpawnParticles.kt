@@ -36,7 +36,9 @@ object OpSpawnParticles : SpellAction {
         if (count != amount.toDouble() || amount < 1 || amount > MAX_PARTICLES) {
             throw MishapInvalidIota.of(args[2], argc - 3, "particle_count")
         }
-        if (abs(spread.x) > MAX_SPREAD || abs(spread.y) > MAX_SPREAD || abs(spread.z) > MAX_SPREAD) {
+        if (!spread.x.isFinite() || !spread.y.isFinite() || !spread.z.isFinite()
+            || abs(spread.x) > MAX_SPREAD || abs(spread.y) > MAX_SPREAD || abs(spread.z) > MAX_SPREAD
+        ) {
             throw MishapBadLocation(pos, "too_far")
         }
 
@@ -46,8 +48,9 @@ object OpSpawnParticles : SpellAction {
         }
         val particle = ParticleSpec.parse(particleIota, argc - 4)
 
-        // 基础消耗 0.01 紫水晶粉，每多一个粒子再加 0.0001 紫水晶粉
-        val cost = MediaConstants.DUST_UNIT / 100 + (amount - 1) * (MediaConstants.DUST_UNIT / 10_000)
+        // 与指南书一致：基础 1 紫水晶粉，每 8 个粒子再加 1 粉（向上取整）
+        val extraDust = ((amount - 1 + 7) / 8).toLong()
+        val cost = MediaConstants.DUST_UNIT * (1 + extraDust)
         return SpellAction.Result(
             Spell(pos, spread, amount, particle),
             cost,

@@ -34,6 +34,7 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
 
         HexSpoonConfig.INSTANCE.setClient(instance.client);
         HexSpoonConfig.INSTANCE.setServer(instance.server);
+        HexSpoonConfig.maxEntityQueryRadius = instance.server.maxEntityQueryRadius;
         return instance;
     }
 
@@ -108,6 +109,16 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
         @ConfigEntry.Gui.Tooltip
         private double nameCost = HexSpoonConfig.DEFAULT_NAME_COST;
 
+        @ConfigEntry.BoundedDiscrete(min = 0, max = 4)
+        @ConfigEntry.Gui.Tooltip
+        private int hexParsePermissionLevel = HexSpoonConfig.DEFAULT_HEX_PARSE_PERMISSION_LEVEL;
+        @ConfigEntry.BoundedDiscrete(min = 0, max = 4)
+        @ConfigEntry.Gui.Tooltip
+        private int hexParseSharePermissionLevel = HexSpoonConfig.DEFAULT_HEX_PARSE_SHARE_PERMISSION_LEVEL;
+
+        @ConfigEntry.Gui.Tooltip
+        private double maxEntityQueryRadius = HexSpoonConfig.DEFAULT_MAX_ENTITY_QUERY_RADIUS;
+
         @ConfigEntry.Gui.Tooltip
         private List<String> idleTransfigurationWhitelist = List.of();
         @ConfigEntry.Gui.Tooltip
@@ -126,6 +137,14 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
                 HexSpoonConfig.MIN_MAX_STRING_LENGTH, HexSpoonConfig.MAX_MAX_STRING_LENGTH);
             this.setBlockStringCost = Math.max(0, setBlockStringCost);
             this.nameCost = Math.max(0, nameCost);
+            this.hexParsePermissionLevel = Mth.clamp(this.hexParsePermissionLevel, 0, 4);
+            this.hexParseSharePermissionLevel = Mth.clamp(this.hexParseSharePermissionLevel, 0, 4);
+            if (!Double.isFinite(this.maxEntityQueryRadius)) {
+                this.maxEntityQueryRadius = HexSpoonConfig.DEFAULT_MAX_ENTITY_QUERY_RADIUS;
+            }
+            this.maxEntityQueryRadius = Math.max(1.0, this.maxEntityQueryRadius);
+            // 同步到 Common 侧供法术读取
+            HexSpoonConfig.maxEntityQueryRadius = this.maxEntityQueryRadius;
         }
 
         @Override
@@ -191,6 +210,16 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
         @Override
         public double nameCost() {
             return nameCost;
+        }
+
+        @Override
+        public int hexParsePermissionLevel() {
+            return hexParsePermissionLevel;
+        }
+
+        @Override
+        public int hexParseSharePermissionLevel() {
+            return hexParseSharePermissionLevel;
         }
 
         @Override

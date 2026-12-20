@@ -139,6 +139,9 @@ public final class AreaShape {
     }
 
     public boolean isDegenerate() {
+        if (!this.hasFiniteGeometry()) {
+            return true;
+        }
         return switch (this.kind) {
             case SPHERE -> this.radius < 0.5 || this.radius > MAX_SPHERE_RADIUS;
             case CUBOID -> {
@@ -152,7 +155,28 @@ public final class AreaShape {
         };
     }
 
+    /** 所有点、半径与深度均为有限值。 */
+    private boolean hasFiniteGeometry() {
+        if (!Double.isFinite(this.radius) || !Double.isFinite(this.depth)) {
+            return false;
+        }
+        for (Vec3 point : this.points) {
+            if (point == null || !point.isFinite()) {
+                return false;
+            }
+        }
+        for (Vec3 point : this.outline) {
+            if (point == null || !point.isFinite()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean contains(Vec3 point) {
+        if (point == null || !point.isFinite()) {
+            return false;
+        }
         return switch (this.kind) {
             case SPHERE -> point.distanceToSqr(this.points.get(0)) <= this.radius * this.radius + EPS;
             case CUBOID -> {
@@ -173,7 +197,7 @@ public final class AreaShape {
     }
 
     private boolean containsInPolygon(Vec3 point) {
-        if (this.outline.size() < 3) {
+        if (this.outline.size() < 3 || !Double.isFinite(this.depth)) {
             return false;
         }
         Vec3 normal = this.getExtrusionDirection();
@@ -182,7 +206,7 @@ public final class AreaShape {
         }
         Vec3 origin = this.outline.get(0);
         double depth = point.subtract(origin).dot(normal);
-        if (depth < -EPS || depth > this.depth + EPS) {
+        if (!Double.isFinite(depth) || depth < -EPS || depth > this.depth + EPS) {
             return false;
         }
         Vec3 u = basisU(normal);
@@ -253,6 +277,15 @@ public final class AreaShape {
         double radius = tag.getDoubleOr("radius", 0.0);
         // 旧存档没有 depth 字段，沿用原来的固定深度
         double depth = tag.getDoubleOr("depth", POLYGON_DEPTH);
+        // 拒绝 NaN/Infinity 等非法数值，避免后续几何判断失效
+        if (!Double.isFinite(radius) || !Double.isFinite(depth)) {
+            throw new IllegalArgumentException("domain shape contains non-finite radius or depth");
+        }
+        for (Vec3 point : points) {
+            if (point == null || !point.isFinite()) {
+                throw new IllegalArgumentException("domain shape contains non-finite point");
+            }
+        }
         return switch (kind) {
             case PENTAGRAM -> pentagram(points, depth);
             case TRIANGLE -> triangle(points, depth);
@@ -334,6 +367,9 @@ public final class AreaShape {
 
     /** 两个领域是否存在体积重叠。 */
     public boolean intersects(AreaShape other) {
+        if (!this.hasFiniteGeometry() || !other.hasFiniteGeometry()) {
+            return false;
+        }
         double[] a = this.bounds();
         double[] b = other.bounds();
         double minX = Math.max(a[0], b[0]);
@@ -349,7 +385,25 @@ public final class AreaShape {
             double reach = this.radius + other.radius;
             return this.points.get(0).distanceToSqr(other.points.get(0)) <= reach * reach + EPS;
         }
-        // 在重叠包围盒内采样；对细长或贴边的重叠再用轮廓点补充
+        // 立方体是轴对齐包围盒：包围盒已重叠则必然相交
+        if (this.kind == AreaKind.CUBOID && other.kind == AreaKind.CUBOID) {
+            return true;
+        }
+        // 球-立方体使用解析距离，避免采样漏判
+        if (this.kind == AreaKind.SPHERE && other.kind == AreaKind.CUBOID) {
+            return sphereIntersectsCuboid(this, other);
+        }
+        if (this.kind == AreaKind.CUBOID && other.kind == AreaKind.SPHERE) {
+            return sphereIntersectsCuboid(other, this);
+        }
+        // 球-凸多边形棱柱使用解析距离
+        if (this.kind == AreaKind.SPHERE && other.kind.isPolygon()) {
+            return sphereIntersectsPolygon(this, other);
+        }
+        if (this.kind.isPolygon() && other.kind == AreaKind.SPHERE) {
+            return sphereIntersectsPolygon(other, this);
+        }
+        // 其余组合在重叠包围盒内采样；对细长或贴边的重叠再用轮廓点补充
         int nx = sampleCount(maxX - minX);
         int ny = sampleCount(maxY - minY);
         int nz = sampleCount(maxZ - minZ);
@@ -404,6 +458,101 @@ public final class AreaShape {
     }
 
     // --- geometry helpers ---
+
+    private static boolean sphereIntersectsCuboid(AreaShape sphere, AreaShape cuboid) {
+        Vec3 center = sphere.points.get(0);
+        Vec3 a = cuboid.points.get(0);
+        Vec3 b = cuboid.points.get(1);
+        double minX = Math.min(a.x, b.x);
+        double minY = Math.min(a.y, b.y);
+        double minZ = Math.min(a.z, b.z);
+        double maxX = Math.max(a.x, b.x);
+        double maxY = Math.max(a.y, b.y);
+        double maxZ = Math.max(a.z, b.z);
+        double dx = center.x < minX ? minX - center.x : (center.x > maxX ? center.x - maxX : 0.0);
+        double dy = center.y < minY ? minY - center.y : (center.y > maxY ? center.y - maxY : 0.0);
+        double dz = center.z < minZ ? minZ - center.z : (center.z > maxZ ? center.z - maxZ : 0.0);
+        return dx * dx + dy * dy + dz * dz <= sphere.radius * sphere.radius + EPS;
+    }
+
+    private static boolean sphereIntersectsPolygon(AreaShape sphere, AreaShape poly) {
+        if (poly.outline.size() < 3) {
+            return false;
+        }
+        Vec3 center = sphere.points.get(0);
+        double radiusSq = sphere.radius * sphere.radius + EPS;
+        if (poly.contains(center)) {
+            return true;
+        }
+        Vec3 normal = poly.getExtrusionDirection();
+        if (normal.lengthSqr() < EPS * EPS) {
+            return false;
+        }
+        // 顶面
+        if (distanceSqPointToPolygonFace(center, poly.outline, normal) <= radiusSq) {
+            return true;
+        }
+        Vec3 down = normal.scale(poly.depth);
+        List<Vec3> bottom = new ArrayList<>(poly.outline.size());
+        for (Vec3 point : poly.outline) {
+            bottom.add(point.add(down));
+        }
+        // 底面
+        if (distanceSqPointToPolygonFace(center, bottom, normal) <= radiusSq) {
+            return true;
+        }
+        // 侧面（每个轮廓边沿法线方向拉伸出的矩形）
+        for (int i = 0; i < poly.outline.size(); i++) {
+            Vec3 a = poly.outline.get(i);
+            Vec3 b = poly.outline.get((i + 1) % poly.outline.size());
+            if (distanceSqPointToRect(center, a, b, down) <= radiusSq) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double distanceSqPointToPolygonFace(Vec3 point, List<Vec3> hull, Vec3 normal) {
+        Vec3 origin = hull.get(0);
+        double signed = point.subtract(origin).dot(normal);
+        Vec3 projected = point.subtract(normal.scale(signed));
+        Vec3 u = basisU(normal);
+        Vec3 v = normal.cross(u).normalize();
+        if (pointInConvexPolygon(hull, origin, u, v, projected)) {
+            return signed * signed;
+        }
+        double best = Double.MAX_VALUE;
+        for (int i = 0; i < hull.size(); i++) {
+            Vec3 a = hull.get(i);
+            Vec3 b = hull.get((i + 1) % hull.size());
+            best = Math.min(best, distanceSqPointToSegment(point, a, b));
+        }
+        return best;
+    }
+
+    private static double distanceSqPointToSegment(Vec3 point, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double lenSq = ab.lengthSqr();
+        if (lenSq < EPS * EPS) {
+            return point.distanceToSqr(a);
+        }
+        double t = Math.max(0.0, Math.min(1.0, point.subtract(a).dot(ab) / lenSq));
+        return point.distanceToSqr(a.add(ab.scale(t)));
+    }
+
+    private static double distanceSqPointToRect(Vec3 point, Vec3 a, Vec3 b, Vec3 down) {
+        Vec3 edge = b.subtract(a);
+        double edgeLenSq = edge.lengthSqr();
+        double downLenSq = down.lengthSqr();
+        if (edgeLenSq < EPS * EPS || downLenSq < EPS * EPS) {
+            return point.distanceToSqr(a);
+        }
+        Vec3 rel = point.subtract(a);
+        double s = Math.max(0.0, Math.min(1.0, rel.dot(edge) / edgeLenSq));
+        double t = Math.max(0.0, Math.min(1.0, rel.dot(down) / downLenSq));
+        Vec3 closest = a.add(edge.scale(s)).add(down.scale(t));
+        return point.distanceToSqr(closest);
+    }
 
     private static String format(double value) {
         if (Math.abs(value - Math.rint(value)) < 1e-6) {

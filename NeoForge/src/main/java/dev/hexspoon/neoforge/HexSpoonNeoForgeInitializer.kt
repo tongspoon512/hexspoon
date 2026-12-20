@@ -40,7 +40,9 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent
+import net.neoforged.neoforge.event.OnDatapackSyncEvent
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerStartedEvent
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import net.neoforged.neoforge.event.server.ServerStoppingEvent
 import net.neoforged.neoforge.event.tick.LevelTickEvent
@@ -74,6 +76,11 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
         modBus.addListener(FMLCommonSetupEvent::class.java) { commonSetup() }
         modBus.addListener(EntityAttributeModificationEvent::class.java, ::onAttributeModification)
         modBus.addListener(BuildCreativeModeTabContentsEvent::class.java, ::onBuildCreativeTab)
+        modBus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent::class.java) { event ->
+            if (HexCreatingCompat.isCreateLoaded()) {
+                pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities.registerCapabilities(event)
+            }
+        }
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient) {
             dev.hexspoon.neoforge.client.HexSpoonNeoForgeClientSetup.register(modBus)
@@ -195,9 +202,18 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
 
         bus.addListener(ServerStartingEvent::class.java) { event -> OpScheduleCall.ResetQueue(event.server) }
         bus.addListener(ServerStoppingEvent::class.java) { PersonalManaHolder.clearCaches() }
+        // 与 Fabric 一致：启动完成与数据包重载（NeoForge 在 /reload 后以 player=null 触发 OnDatapackSyncEvent）时清理缓存
+        bus.addListener(ServerStartedEvent::class.java) { PersonalManaHolder.clearCaches() }
+        bus.addListener(OnDatapackSyncEvent::class.java) { event ->
+            if (event.player == null) {
+                PersonalManaHolder.clearCaches()
+            }
+        }
         bus.addListener(ServerTickEvent.Pre::class.java) { event -> OpScheduleCall.ProcessQueue(event.server) }
         bus.addListener(ServerTickEvent.Post::class.java) { event ->
             for (player in event.server.playerList.players) {
+                // 死亡等待重生期间不推进/施放卡带队列
+                if (player.isDeadOrDying) continue
                 player.cassetteState.tick(player)
             }
         }
@@ -233,12 +249,24 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
             PersonalManaHolder.forget(player)
             OpScheduleCall.forgetPlayer(player)
+            NeoForgeMoreIotasXplat.forgetPlayer(player)
         }
+        // 停服/重载时清理聊天缓存，避免跨存档残留
+        bus.addListener(ServerStoppingEvent::class.java) { NeoForgeMoreIotasXplat.clear() }
+        bus.addListener(ServerStartingEvent::class.java) { NeoForgeMoreIotasXplat.clear() }
         bus.addListener(PlayerEvent.Clone::class.java) { event ->
             val oldPlayer = event.original as? net.minecraft.server.level.ServerPlayer ?: return@addListener
             val newPlayer = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
-            newPlayer.cassetteState.owned = oldPlayer.cassetteState.owned
+            // 非死亡重生（如末地返回）保留队列；死亡重生清空队列，只保留已购买槽位
+            newPlayer.cassetteState.copyFrom(oldPlayer.cassetteState, !event.isWasDeath)
             newPlayer.cassetteState.sync(newPlayer)
+        }
+        // 死亡时强制结束所有卡带队列（保留已购买槽位）
+        bus.addListener(LivingDeathEvent::class.java) { event ->
+            val entity = event.entity
+            if (entity is net.minecraft.server.level.ServerPlayer) {
+                entity.cassetteState.hexes.clear()
+            }
         }
         bus.addListener(LivingDeathEvent::class.java) { event ->
             val entity = event.entity

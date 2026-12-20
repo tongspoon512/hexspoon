@@ -34,9 +34,23 @@ object HexSpoonConfig {
     const val DEFAULT_SET_BLOCK_STRING_COST = 0.01
     const val DEFAULT_NAME_COST = 0.01
 
+    /** /hexParse 主命令所需权限等级，默认 OP 2。 */
+    const val DEFAULT_HEX_PARSE_PERMISSION_LEVEL = 2
+    /** /hexParse share 所需权限等级，单独限制。 */
+    const val DEFAULT_HEX_PARSE_SHARE_PERMISSION_LEVEL = 2
+
     const val DEFAULT_GRID_SPACING = 1.0
     const val DEFAULT_PATTERN_AUTOCOMPLETE_COUNT = 5
     const val DEFAULT_SHOW_PATTERN_DOCS_IN_AUTOCOMPLETE = true
+
+    /** 实体查询类法术允许的最大半径（格）。 */
+    const val DEFAULT_MAX_ENTITY_QUERY_RADIUS = 64.0
+
+    /**
+     * 实体查询半径上限。平台配置实现可以覆盖该值；默认值不小于常用施法范围。
+     */
+    @JvmField
+    var maxEntityQueryRadius: Double = DEFAULT_MAX_ENTITY_QUERY_RADIUS
 
     @JvmField
     val DEFAULT_IDLE_TRANSFIGURATION_BLACKLIST: List<String> = listOf(
@@ -63,6 +77,12 @@ object HexSpoonConfig {
         fun maxStringLength(): Int = DEFAULT_MAX_STRING_LENGTH
         fun setBlockStringCost(): Double = DEFAULT_SET_BLOCK_STRING_COST
         fun nameCost(): Double = DEFAULT_NAME_COST
+
+        /** /hexParse 主命令权限等级。 */
+        fun hexParsePermissionLevel(): Int = DEFAULT_HEX_PARSE_PERMISSION_LEVEL
+
+        /** /hexParse share 子命令权限等级。 */
+        fun hexParseSharePermissionLevel(): Int = DEFAULT_HEX_PARSE_SHARE_PERMISSION_LEVEL
 
         /** 无为转变的白名单；为空表示所有非免疫生物都适用。 */
         fun idleTransfigurationWhitelist(): List<String> = emptyList()
