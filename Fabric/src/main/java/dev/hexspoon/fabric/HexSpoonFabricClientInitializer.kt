@@ -1,5 +1,8 @@
 package dev.hexspoon.fabric
 
+import dev.drtheo.spellwheel.client.SpellWheelClient
+import dev.drtheo.spellwheel.client.SpellbookHintRenderer
+import dev.hexspoon.HexSpoon
 import dev.hexspoon.fabric.client.HexSpoonKeybinds
 import dev.hexspoon.fabric.network.HexSpoonPacketHandler
 import gay.`object`.hexdebug.HexDebugRegistry
@@ -12,6 +15,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.MenuScreens
 
@@ -20,6 +24,7 @@ import net.minecraft.client.gui.screens.MenuScreens
  */
 object HexSpoonFabricClientInitializer : ClientModInitializer {
     private val PERSONAL_MEDIA_BAR = gay.`object`.hexdebug.HexDebug.id("personal_media_bar")
+    private val SPELLBOOK_HINT = HexSpoon.id("spellbook_hint")
 
     override fun onInitializeClient() {
         HexSpoonPacketHandler.initClient()
@@ -33,6 +38,7 @@ object HexSpoonFabricClientInitializer : ClientModInitializer {
         })
 
         KeyMappingHelper.registerKeyMapping(HexSpoonKeybinds.openCassettes)
+        KeyMappingHelper.registerKeyMapping(HexSpoonKeybinds.openSpellWheel)
         ClientTickEvents.END_CLIENT_TICK.register {
             val minecraft = Minecraft.getInstance()
             while (HexSpoonKeybinds.openCassettes.consumeClick()) {
@@ -40,7 +46,16 @@ object HexSpoonFabricClientInitializer : ClientModInitializer {
                     minecraft.setScreen(CassetteScreen())
                 }
             }
+            while (HexSpoonKeybinds.openSpellWheel.consumeClick()) {
+                SpellWheelClient.tryOpenWheel(minecraft)
+            }
         }
+
+        HudElementRegistry.addLast(SPELLBOOK_HINT, HudElement { graphics, _ ->
+            SpellbookHintRenderer.render(graphics)
+        })
+
+        SpellWheelClient.init(FabricLoader.getInstance().configDir)
         ClientPlayConnectionEvents.JOIN.register { _, _, _ ->
             // 登录后向服务端请求一次磁带状态
             HexSpoonPacketHandler.sendToServer(MsgCassetteSyncRequestC2S())

@@ -7,12 +7,16 @@
   "read_by_default": true,
   "pages": [
     {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.spells.transpose"
+    },
+    {
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:spells/transpose",
       "anchor": "hexspoon:spells/transpose",
       "input": "area, area",
       "output": "",
-      "text": "hexcasting.page.spells.transpose"
+      "text": "hexcasting.page.spells.transpose.short"
     }
   ]
 }

@@ -8,6 +8,7 @@ minecraft {
 
 repositories {
     mavenCentral()
+    maven { url 'https://maven.shedaniel.me/' }
 }
 
 dependencies {
@@ -16,6 +17,11 @@ dependencies {
 
     // 依赖的 HexCasting：编译期读取其 API 与共享类（官方名 jar，无需 remap）
     compileOnly files(rootProject.file("libs/hexcasting-fabric-$minecraftVersion-${hexcastingVersion}.jar"))
+
+    // 配置界面 API（双平台已提供运行时依赖，这里仅编译期使用）
+    compileOnly("me.shedaniel.cloth:cloth-config-fabric:$clothConfigVersion") {
+        transitive = false
+    }
 
     // MoreIotas 矩阵运算
     implementation "org.ejml:ejml-simple:$ejmlVersion"

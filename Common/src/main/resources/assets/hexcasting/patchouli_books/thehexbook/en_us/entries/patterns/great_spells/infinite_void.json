@@ -7,16 +7,28 @@
   "read_by_default": true,
   "pages": [
     {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.infinite_void.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.infinite_void.3"
+    },
+    {
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:infinite_void",
       "anchor": "hexspoon:infinite_void",
       "input": "entity",
       "output": "",
-      "text": "hexcasting.page.infinite_void.0"
+      "text": "hexcasting.page.infinite_void.short"
     },
     {
       "type": "patchouli:text",
       "text": "hexcasting.page.infinite_void.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.infinite_void.2"
     }
   ]
 }

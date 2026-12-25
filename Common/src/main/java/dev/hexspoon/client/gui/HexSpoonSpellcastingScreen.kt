@@ -14,6 +14,7 @@ import dev.hexspoon.client.gui.PatternAliases
 import dev.hexspoon.client.gui.PatternEntry
 import dev.hexspoon.client.gui.PatternDocs
 import dev.hexspoon.client.gui.PatternKeyboard
+import dev.hexspoon.client.sound.HexSpoonGridSoundInstance
 import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.api.utils.asTranslatedComponent
 import at.petrak.hexcasting.client.ClientTickCounter
@@ -21,7 +22,6 @@ import at.petrak.hexcasting.client.Keybinds
 import at.petrak.hexcasting.client.ShiftScrollListener
 import at.petrak.hexcasting.client.ktxt.accumulatedScroll
 import at.petrak.hexcasting.client.render.*
-import at.petrak.hexcasting.client.sound.GridSoundInstance
 import at.petrak.hexcasting.common.lib.HexAttributes
 import at.petrak.hexcasting.common.lib.HexSounds
 import at.petrak.hexcasting.common.lib.hex.HexActions
@@ -75,7 +75,7 @@ class HexSpoonSpellcastingScreen constructor(
     /** Current IME composition shown in the search/alias box; empty when no IME is composing. */
     private var preeditText: String = ""
 
-    private var ambianceSoundInstance: GridSoundInstance? = null
+    private var ambianceSoundInstance: HexSpoonGridSoundInstance? = null
 
     private val randSrc = SoundInstance.createUnseededRandom()
 
@@ -175,7 +175,7 @@ class HexSpoonSpellcastingScreen constructor(
         // embedded grids (splicing table) just don't play the ambient loop
         val player = minecraft.player
         if (player != null) {
-            this.ambianceSoundInstance = GridSoundInstance(player)
+            this.ambianceSoundInstance = HexSpoonGridSoundInstance(player)
             if (patternSink == null) {
                 val soundManager = minecraft.soundManager
                 soundManager.stop(HexSounds.CASTING_AMBIANCE.location, null)

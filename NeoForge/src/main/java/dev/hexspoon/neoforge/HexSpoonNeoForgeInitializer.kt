@@ -84,6 +84,20 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient) {
             dev.hexspoon.neoforge.client.HexSpoonNeoForgeClientSetup.register(modBus)
+            modContainer.registerExtensionPoint(
+                net.neoforged.neoforge.client.gui.IConfigScreenFactory::class.java,
+                net.neoforged.neoforge.client.gui.IConfigScreenFactory { _, parent ->
+                    dev.hexspoon.client.gui.HexSpoonConfigScreen(
+                        parent,
+                        {
+                            me.shedaniel.autoconfig.AutoConfigClient.getConfigScreen(
+                                NeoForgeHexSpoonConfig::class.java, parent
+                            ).get()
+                        },
+                        { dev.drtheo.spellwheel.client.config.WheelConfigScreen.create(parent) }
+                    )
+                }
+            )
         }
 
         registerGameEvents()

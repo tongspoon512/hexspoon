@@ -16,4 +16,10 @@ object HexSpoonKeybinds {
         InputConstants.KEY_G,
         CATEGORY
     )
+
+    val openSpellWheel: KeyMapping = KeyMapping(
+        "key.spellwheel.open",
+        InputConstants.KEY_GRAVE,
+        CATEGORY
+    )
 }

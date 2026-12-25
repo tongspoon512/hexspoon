@@ -7,12 +7,20 @@
   "read_by_default": true,
   "pages": [
     {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.particles.spawn"
+    },
+    {
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:spawn_particles",
       "anchor": "hexspoon:spawn_particles",
       "input": "vector, vector, number, string",
       "output": "",
-      "text": "hexcasting.page.particles.spawn"
+      "text": "hexcasting.page.particles.spawn.short"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.particles.bezier"
     },
     {
       "type": "hexcasting:pattern",
@@ -20,7 +28,7 @@
       "anchor": "hexspoon:spawn_bezier_particles",
       "input": "vector, vector, vector, vector, number, string",
       "output": "",
-      "text": "hexcasting.page.particles.bezier"
+      "text": "hexcasting.page.particles.bezier.short"
     }
   ]
 }

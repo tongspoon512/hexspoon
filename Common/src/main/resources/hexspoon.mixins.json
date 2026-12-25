@@ -9,8 +9,6 @@
     "MixinPlayerBasedCastEnv"
   ],
   "client": [
-    "client.MixinAbstractSoundInstance",
-    "client.MixinClientMessageHandlers",
-    "client.MixinGridSoundInstance"
+    "client.MixinClientMessageHandlers"
   ]
 }

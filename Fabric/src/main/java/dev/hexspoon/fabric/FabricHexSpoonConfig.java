@@ -1,6 +1,7 @@
 package dev.hexspoon.fabric;
 
 import com.google.gson.GsonBuilder;
+import dev.drtheo.spellwheel.config.SpellWheelConfig;
 import dev.hexspoon.HexSpoon;
 import dev.hexspoon.api.HexSpoonConfig;
 import me.shedaniel.autoconfig.AutoConfig;
@@ -48,10 +49,27 @@ public class FabricHexSpoonConfig extends PartitioningSerializer.GlobalData {
         @ConfigEntry.Gui.Tooltip
         private boolean showPatternDocsInAutocomplete = HexSpoonConfig.DEFAULT_SHOW_PATTERN_DOCS_IN_AUTOCOMPLETE;
 
+        @ConfigEntry.Gui.Excluded
+        private SpellWheelConfig spellWheel = new SpellWheelConfig();
+
         @Override
         public void validatePostLoad() throws ValidationException {
             this.gridSpacing = Mth.clamp(this.gridSpacing, 0.5, 2.0);
             this.patternAutocompleteCount = Mth.clamp(this.patternAutocompleteCount, 3, 20);
+            if (this.spellWheel == null) {
+                this.spellWheel = new SpellWheelConfig();
+            }
+            this.spellWheel.validate();
+        }
+
+        @Override
+        public SpellWheelConfig spellWheel() {
+            return spellWheel;
+        }
+
+        @Override
+        public void save() {
+            AutoConfig.getConfigHolder(FabricHexSpoonConfig.class).save();
         }
 
         @Override

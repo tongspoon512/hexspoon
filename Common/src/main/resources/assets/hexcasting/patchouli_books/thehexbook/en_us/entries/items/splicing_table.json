@@ -22,6 +22,10 @@
     },
     {
       "type": "patchouli:text",
+      "text": "hexcasting.page.splicing_table.paste"
+    },
+    {
+      "type": "patchouli:text",
       "text": "hexcasting.page.splicing_table.4"
     }
   ]

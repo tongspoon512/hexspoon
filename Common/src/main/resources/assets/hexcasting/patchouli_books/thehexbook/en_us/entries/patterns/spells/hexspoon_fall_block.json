@@ -7,12 +7,16 @@
   "read_by_default": true,
   "pages": [
     {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.blockworks.fall_block"
+    },
+    {
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:fall_block",
       "anchor": "hexspoon:fall_block",
       "input": "vector",
       "output": "",
-      "text": "hexcasting.page.blockworks.fall_block"
+      "text": "hexcasting.page.blockworks.fall_block.short"
     }
   ]
 }

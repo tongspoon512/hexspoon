@@ -37,7 +37,7 @@ import java.util.function.Predicate;
  */
 public class HexParseCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        // 权限等级读取服务端配置，默认 OP 2；share 子命令单独限制
+        // 权限等级读取服务端配置，默认 0（无需作弊/OP）；share 子命令单独限制
         var mainLevel = HexSpoonConfig.INSTANCE.server().hexParsePermissionLevel();
         var shareLevel = HexSpoonConfig.INSTANCE.server().hexParseSharePermissionLevel();
         Predicate<CommandSourceStack> mainPerm = source -> source.permissions()

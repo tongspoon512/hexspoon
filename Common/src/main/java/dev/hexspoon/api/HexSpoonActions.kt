@@ -6,6 +6,7 @@ import at.petrak.hexcasting.api.casting.math.HexPattern
 import dev.hexspoon.actions.environment.OpBooleanPlane
 import dev.hexspoon.actions.spells.OpAdvancedPickup
 import dev.hexspoon.actions.spells.OpFallBlock
+import dev.hexspoon.actions.spells.OpForLoop
 import dev.hexspoon.actions.spells.OpGainExperience
 import dev.hexspoon.actions.spells.OpIdleTransfiguration
 import dev.hexspoon.actions.spells.OpLifeBreed
@@ -140,6 +141,11 @@ object HexSpoonActions {
     val THREE_SUNS_ADRIFT = make("three_suns_adrift",
         ActionRegistryEntry(HexPattern.fromAngles("wdwwwdwwwdwewdwdw", HexDir.WEST),
             OpThreeSunsAdrift()))
+
+    @JvmField
+    val FOR_LOOP = make("for_loop",
+        ActionRegistryEntry(HexPattern.fromAngles("qaweedwaqqwde", HexDir.SOUTH_WEST),
+            OpForLoop))
 
     private fun make(name: String, entry: ActionRegistryEntry): ActionRegistryEntry {
         val old = ACTIONS.put(HexSpoon.id(name), entry)

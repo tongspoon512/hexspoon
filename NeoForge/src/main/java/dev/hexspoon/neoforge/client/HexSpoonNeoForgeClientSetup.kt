@@ -1,5 +1,8 @@
 package dev.hexspoon.neoforge.client
 
+import dev.drtheo.spellwheel.client.SpellWheelClient
+import dev.drtheo.spellwheel.client.SpellbookHintRenderer
+import dev.hexspoon.HexSpoon
 import dev.hexspoon.neoforge.network.HexSpoonNeoForgePacketHandler
 import gay.`object`.hexdebug.HexDebugRegistry
 import gay.`object`.hexdebug.client.PersonalMediaHud
@@ -11,6 +14,7 @@ import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.neoforged.bus.api.IEventBus
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent
+import net.neoforged.fml.loading.FMLPaths
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.client.event.EntityRenderersEvent
@@ -25,10 +29,12 @@ import net.neoforged.neoforge.common.NeoForge
  */
 object HexSpoonNeoForgeClientSetup {
     private val PERSONAL_MEDIA_BAR = gay.`object`.hexdebug.HexDebug.id("personal_media_bar")
+    private val SPELLBOOK_HINT = HexSpoon.id("spellbook_hint")
 
     fun register(modBus: IEventBus) {
         modBus.addListener(RegisterKeyMappingsEvent::class.java) { event ->
             event.register(HexSpoonNeoForgeKeybinds.openCassettes)
+            event.register(HexSpoonNeoForgeKeybinds.openSpellWheel)
         }
 
         modBus.addListener(RegisterMenuScreensEvent::class.java) { event ->
@@ -41,10 +47,14 @@ object HexSpoonNeoForgeClientSetup {
             event.registerAboveAll(PERSONAL_MEDIA_BAR) { graphics, _ ->
                 PersonalMediaHud.render(graphics)
             }
+            event.registerAboveAll(SPELLBOOK_HINT) { graphics, _ ->
+                SpellbookHintRenderer.render(graphics)
+            }
         }
 
         modBus.addListener(FMLClientSetupEvent::class.java) {
             pub.pigeon.yggdyy.hexcreating.client.HexCreatingClientCompat.init()
+            SpellWheelClient.init(FMLPaths.CONFIGDIR.get())
         }
 
         // 流体贴图与方块实体渲染器是事件驱动的，必须在 mod bus 上单独挂监听；
@@ -63,6 +73,9 @@ object HexSpoonNeoForgeClientSetup {
                 if (minecraft.screen == null) {
                     minecraft.setScreen(CassetteScreen())
                 }
+            }
+            while (HexSpoonNeoForgeKeybinds.openSpellWheel.consumeClick()) {
+                SpellWheelClient.tryOpenWheel(minecraft)
             }
         }
         bus.addListener(ClientPlayerNetworkEvent.LoggingIn::class.java) {

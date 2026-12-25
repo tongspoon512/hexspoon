@@ -26,7 +26,7 @@ object OpPickupItem : SpellAction {
 
         return SpellAction.Result(
             Spell(item),
-            MediaConstants.DUST_UNIT / 100,
+            MediaConstants.DUST_UNIT / 8,
             listOf(ParticleSpray.burst(item.position(), 0.5))
         )
     }

@@ -26,10 +26,10 @@ import kotlin.math.floor
 /**
  * 三日凌空生成的“白昼场”：三颗太阳悬在火之领域的三个角上，
  * 整个领域内都会融雪、烘干、催生并灼烧敌对怪物。全部效果由服务端每秒结算，
- * 不注册状态效果，也不修改世界时间。
+ * 不注册状态效果，也不修改世界时间。白昼永久持续，直到太阳被水、细雪或雨水熄灭，
+ * 或被同维度新展开的三日凌空顶替。
  */
 object ThreeSunsAdriftField {
-    const val DURATION_TICKS = 20 * 60 * 20
     const val MAX_AREA = 400.0
     private const val EFFECT_INTERVAL = 20
     private const val PARTICLE_INTERVAL = 10
@@ -46,7 +46,7 @@ object ThreeSunsAdriftField {
         val minY: Int,
         val maxY: Int,
         val suns: List<Sun>,
-        var ticksLeft: Int = DURATION_TICKS
+        var ageTicks: Int = 0
     )
 
     private val fields = ArrayList<Field>()
@@ -67,38 +67,30 @@ object ThreeSunsAdriftField {
 
         val corners = listOf(a, b, c)
         val suns = corners.map { corner -> Sun(corner) }
-        fields += newField(level, corners, suns, DURATION_TICKS, depth)
+        fields += newField(level, corners, suns, depth)
         this.sync(level)
         draw(level, suns, corners, depth)
     }
 
     fun tick(level: ServerLevel) {
         this.ensureLoaded(level)
-        val iter = fields.iterator()
-        while (iter.hasNext()) {
-            val field = iter.next()
+        for (field in fields) {
             if (field.level != level) continue
 
-            field.ticksLeft--
-            if (field.ticksLeft <= 0) {
-                end(field, particles = true)
-                iter.remove()
-                this.sync(level)
-                continue
-            }
+            field.ageTicks++
 
-            if (field.ticksLeft % RAIN_CHECK_INTERVAL == 0) {
+            if (field.ageTicks % RAIN_CHECK_INTERVAL == 0) {
                 checkRain(field)
             }
-            if (field.ticksLeft % EFFECT_INTERVAL == 0) {
+            if (field.ageTicks % EFFECT_INTERVAL == 0) {
                 checkBeams(field)
                 applySunlight(field)
             }
-            if (field.ticksLeft % PARTICLE_INTERVAL == 0) {
+            if (field.ageTicks % PARTICLE_INTERVAL == 0) {
                 draw(level, field.suns, field.corners, field.shape.depth)
             }
         }
-        // 每秒同步一次剩余时间与太阳存活状态，退出世界后可以接着燃烧
+        // 每秒同步一次太阳存活状态，退出世界后可以接着燃烧
         if (level.gameTime % 20L == 0L && fields.any { it.level === level }) {
             this.sync(level)
         }
@@ -120,7 +112,6 @@ object ThreeSunsAdriftField {
         level: ServerLevel,
         corners: List<Vec3>,
         suns: List<Sun>,
-        ticksLeft: Int,
         depth: Double
     ): Field {
         val bottomY = corners.minOf { it.y } - depth
@@ -130,8 +121,7 @@ object ThreeSunsAdriftField {
             corners,
             floor(bottomY).toInt() - 1,
             ceil(corners.maxOf { it.y }).toInt() + 1,
-            suns,
-            ticksLeft
+            suns
         )
     }
 
@@ -150,10 +140,6 @@ object ThreeSunsAdriftField {
     }
 
     private fun loadField(level: ServerLevel, tag: CompoundTag): Field? {
-        val ticks = tag.getIntOr("ticks", 0)
-        if (ticks <= 0) {
-            return null
-        }
         val a = readVec(tag, "a")
         val b = readVec(tag, "b")
         val c = readVec(tag, "c")
@@ -161,7 +147,9 @@ object ThreeSunsAdriftField {
         val suns = corners.mapIndexed { index, corner ->
             Sun(corner, tag.getBooleanOr("sun$index", true))
         }
-        return newField(level, corners, suns, ticks, tag.getDoubleOr("depth", AreaShape.POLYGON_DEPTH))
+        return newField(level, corners, suns, tag.getDoubleOr("depth", AreaShape.POLYGON_DEPTH)).apply {
+            this.ageTicks = tag.getIntOr("age", 0)
+        }
     }
 
     /** Writes this level's daylight fields into its saved data. */
@@ -182,7 +170,7 @@ object ThreeSunsAdriftField {
             tag.put("a", vecTag(field.corners[0]))
             tag.put("b", vecTag(field.corners[1]))
             tag.put("c", vecTag(field.corners[2]))
-            tag.putInt("ticks", field.ticksLeft)
+            tag.putInt("age", field.ageTicks)
             tag.putDouble("depth", field.shape.depth)
             for ((index, sun) in field.suns.withIndex()) {
                 tag.putBoolean("sun$index", sun.alive)

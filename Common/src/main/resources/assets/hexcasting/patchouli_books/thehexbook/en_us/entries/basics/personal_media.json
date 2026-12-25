@@ -15,6 +15,10 @@
       "text": "hexcasting.page.personal_media.2"
     },
     {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.personal_media.3"
+    },
+    {
       "type": "hexcasting:pattern",
       "op_id": "hexdebug:get_personal_media",
       "anchor": "hexdebug:get_personal_media",

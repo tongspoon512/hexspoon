@@ -7,7 +7,7 @@
 > 本体负责咒法的骨架，HexSpoon 负责往汤里加料。
 
 - 模组 ID：`hexspoon`
-- 版本：`0.1.5`
+- 版本：`0.1.6`
 - 环境：客户端 + 服务端（键盘施法界面等部分内容仅客户端）
 - 许可：MIT
 
@@ -62,6 +62,19 @@
 - 可调网格间距与自动补全数量。
 - 无背景遮罩，世界画面直接透出。
 
+### 新增策略法术
+- **佛尔循环之策略**（id `hexspoon:for_loop`，hexParse 短名 `for_loop`，西南起始 `qaweedwaqqwde`）：出栈栈顶的列表 iota、次顶的非负整数（次数）与再下方的任意 iota，以该任意 iota 置于栈顶作为起始栈，把列表连续执行对应次数（最多 4096 次）。各轮之间栈自然延续、不重置也不收集结果列表；次数为 0 时不执行列表，任意 iota 留在栈顶。
+
+### 法术轮盘（来自 Hex Spell Wheel）
+- 手持法术书时按 `~`（可改键，归入 `hexspoon:binds` 分类）打开法术书轮盘。
+- 单层模式：≤8 页直接显示页面，>8 页先显示章节；点击页面即可翻页。
+- 紧凑双层模式：外圈页面 + 内圈章节，可选打开上次访问的章节；≤8 页时自动回退单层。
+- 支持方形 / 圆形两种布局，以及外圈、内圈的散布、尺寸与半径参数。
+- Ctrl+点击页面时施放另一只手中的 HexCasting 施法物品；Alt+点击可两次确认后为页面设置图标（另一手持物品作为图标，空手重置为纸图标）。
+- 快捷栏与副手法术书显示当前页码和图标提示，可在配置中关闭。
+- 图标支持物品与贴图（`item:` / `sprite:`），配置界面可增删改按页面名称或页面 iota hash 匹配的映射。
+- 首次启动会尝试一次性导入旧版 `config/hex-spell-wheel.v1.2.json` 或 `hex-spell-wheel.properties` + `.txt`，不覆盖已有配置、不删除旧文件。
+
 ### HexParse
 - `/hexparse` 命令：把图案文本或剪贴板内容解析为咒术，直接执行或写入物品。
 - 客户端剪贴板双向互通。
@@ -96,6 +109,9 @@
 | `gridSpacing` | 施法网格点间距（0.5–2.0） |
 | `patternAutocompleteCount` | 补全候选数量 |
 | `showPatternDocsInAutocomplete` | 补全列表内联显示图案文档 |
+| `spellWheel` | 法术轮盘配置：`compact`、`openLast`、`itemHints`、`preferHash`、`allowEmpty`、`displayMode`、`outer`/`inner` 环形参数、`icons`/`hashIcons` 图标映射、`legacyMigrated` |
+
+> 法术轮盘的完整设置界面可从模组配置入口进入（Fabric 通过 ModMenu，NeoForge 通过模组配置按钮），在其中选择“常规设置”或“法术轮盘设置”。
 
 ## 实现方式
 
@@ -140,8 +156,8 @@ cd ../hexspoon && ./gradlew :Fabric:jar :NeoForge:jar
 
 产物：
 
-- `Fabric/build/libs/hexspoon-fabric-26.1.2-0.1.5.jar`
-- `NeoForge/build/libs/hexspoon-neoforge-26.1.2-0.1.5.jar`
+- `Fabric/build/libs/hexspoon-fabric-26.1.2-0.1.6.jar`
+- `NeoForge/build/libs/hexspoon-neoforge-26.1.2-0.1.6.jar`
 
 ### NeoForge 离线构建前置
 

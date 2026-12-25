@@ -1,6 +1,7 @@
 package dev.hexspoon.api
 
 import at.petrak.hexcasting.api.misc.MediaConstants
+import dev.drtheo.spellwheel.config.SpellWheelConfig
 import net.minecraft.resources.Identifier
 
 /**
@@ -34,10 +35,10 @@ object HexSpoonConfig {
     const val DEFAULT_SET_BLOCK_STRING_COST = 0.01
     const val DEFAULT_NAME_COST = 0.01
 
-    /** /hexParse 主命令所需权限等级，默认 OP 2。 */
-    const val DEFAULT_HEX_PARSE_PERMISSION_LEVEL = 2
-    /** /hexParse share 所需权限等级，单独限制。 */
-    const val DEFAULT_HEX_PARSE_SHARE_PERMISSION_LEVEL = 2
+    /** /hexParse 主命令所需权限等级，默认 0（无需作弊/OP）。 */
+    const val DEFAULT_HEX_PARSE_PERMISSION_LEVEL = 0
+    /** /hexParse share 所需权限等级，单独限制，默认 0（无需作弊/OP）。 */
+    const val DEFAULT_HEX_PARSE_SHARE_PERMISSION_LEVEL = 0
 
     const val DEFAULT_GRID_SPACING = 1.0
     const val DEFAULT_PATTERN_AUTOCOMPLETE_COUNT = 5
@@ -99,10 +100,19 @@ object HexSpoonConfig {
 
         fun patternAutocompleteCount(): Int = DEFAULT_PATTERN_AUTOCOMPLETE_COUNT
         fun showPatternDocsInAutocomplete(): Boolean = DEFAULT_SHOW_PATTERN_DOCS_IN_AUTOCOMPLETE
+
+        /** 法术轮盘配置；服务端安全数据对象，由平台 client 配置持有。 */
+        fun spellWheel(): SpellWheelConfig = SpellWheelConfig()
+
+        /** 保存客户端配置；只读实现可忽略。 */
+        fun save() {}
     }
 
     private object DefaultServer : ServerAccess
-    private object DefaultClient : ClientAccess
+    private object DefaultClient : ClientAccess {
+        private val spellWheel = SpellWheelConfig()
+        override fun spellWheel(): SpellWheelConfig = spellWheel
+    }
 
     @Volatile
     private var serverImpl: ServerAccess? = null
