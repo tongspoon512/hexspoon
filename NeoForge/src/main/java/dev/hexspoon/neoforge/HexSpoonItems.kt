@@ -1,5 +1,6 @@
 package dev.hexspoon.neoforge
 
+import dev.hexspoon.items.ItemSanityConsumable
 import dev.hexspoon.items.ItemScryingLensAssembly
 import dev.hexspoon.HexSpoon
 import net.minecraft.core.registries.Registries
@@ -17,6 +18,10 @@ object HexSpoonItems {
         private set
     lateinit var SLOW_RELEASE_SAW: Item
         private set
+    lateinit var SOUL_ELIXIR: Item
+        private set
+    lateinit var CALMING_POTION: Item
+        private set
 
     fun registerItems(reg: BiConsumer<Item, Identifier>) {
         val lensId = HexSpoon.id("lens_assembly")
@@ -32,5 +37,21 @@ object HexSpoonItems {
                 .setId(ResourceKey.create(Registries.ITEM, sawId))
         )
         reg.accept(SLOW_RELEASE_SAW, sawId)
+
+        val elixirId = HexSpoon.id("soul_elixir")
+        SOUL_ELIXIR = ItemSanityConsumable(
+            Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)
+                .setId(ResourceKey.create(Registries.ITEM, elixirId)),
+            ItemSanityConsumable.Kind.SOUL_ELIXIR
+        )
+        reg.accept(SOUL_ELIXIR, elixirId)
+
+        val calmingId = HexSpoon.id("calming_potion")
+        CALMING_POTION = ItemSanityConsumable(
+            Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)
+                .setId(ResourceKey.create(Registries.ITEM, calmingId)),
+            ItemSanityConsumable.Kind.CALMING_POTION
+        )
+        reg.accept(CALMING_POTION, calmingId)
     }
 }

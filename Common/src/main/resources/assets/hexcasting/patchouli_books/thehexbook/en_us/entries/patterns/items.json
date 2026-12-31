@@ -10,8 +10,8 @@
       "type": "hexcasting:pattern",
       "op_id": "moreiotas:type/to_item",
       "anchor": "moreiotas:type/to_item",
-      "input": "item stack",
-      "output": "itemtype",
+      "input": "stack",
+      "output": "type",
       "text": "moreiotas.page.items.item/prop/item"
     },
     {
@@ -42,7 +42,7 @@
       "type": "hexcasting:pattern",
       "op_id": "moreiotas:item/inventory/stacks",
       "anchor": "moreiotas:item/inventory/stacks",
-      "input": "vector, vector",
+      "input": "vec, vec",
       "output": "list",
       "text": "moreiotas.page.items.item/inventory/stacks"
     },
@@ -50,7 +50,7 @@
       "type": "hexcasting:pattern",
       "op_id": "moreiotas:item/inventory/items",
       "anchor": "moreiotas:item/inventory/items",
-      "input": "vector, vector",
+      "input": "vec, vec",
       "output": "list",
       "text": "moreiotas.page.items.item/inventory/items"
     },
@@ -58,8 +58,8 @@
       "type": "hexcasting:pattern",
       "op_id": "moreiotas:item/make",
       "anchor": "moreiotas:item/make",
-      "input": "itemtype|item stack, int",
-      "output": "item stack",
+      "input": "type|stack, n",
+      "output": "stack",
       "text": "moreiotas.page.items.item/make"
     }
   ]

@@ -1,6 +1,6 @@
 {
   "parent": "item/generated",
   "textures": {
-    "layer0": "hexcreating:block/slate_casing"
+    "layer0": "hexcreating:item/unfinished_media_cube"
   }
 }

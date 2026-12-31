@@ -51,7 +51,7 @@ object HexDebugRegistry {
         val key = ResourceKey.create(Registries.ITEM, SPLICING_TABLE_ID)
         SPLICING_TABLE_ITEM = BlockItem(
             SPLICING_TABLE,
-            Item.Properties().setId(key)
+            Item.Properties().setId(key).useBlockDescriptionPrefix()
         )
         reg.accept(SPLICING_TABLE_ITEM, SPLICING_TABLE_ID)
     }

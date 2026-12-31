@@ -136,6 +136,7 @@ object AreaField {
             this.domains.remove(domain.id)
             this.closeSources(domain)
             this.recordGrudge(keeper.ownerId, domain.ownerId)
+            dev.hexspoon.sanity.SanityManager.onDomainDispelled(level, domain.ownerId, keeper.ownerId)
         }
         this.sync(level)
     }
@@ -163,6 +164,14 @@ object AreaField {
         this.ensureLoaded(level)
         return this.domains.values.firstOrNull {
             it.level === level && it.ownerId == ownerId && it.shape.contains(point)
+        }
+    }
+
+    /** 该玩家以外的、包含指定点的领域；用于理智系统判断是否身处他人领域。 */
+    fun findForeignContaining(level: ServerLevel, point: Vec3, viewerId: UUID): DomainInstance? {
+        this.ensureLoaded(level)
+        return this.domains.values.firstOrNull {
+            it.level === level && it.ownerId != viewerId && it.shape.contains(point)
         }
     }
 

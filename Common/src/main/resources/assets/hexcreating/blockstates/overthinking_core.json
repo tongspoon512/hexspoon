@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "part=body": {
+      "model": "hexcreating:block/boss/overthinking_body"
+    },
+    "part=eye_0": {
+      "model": "hexcreating:block/boss/overthinking_eye_0"
+    },
+    "part=eye_1": {
+      "model": "hexcreating:block/boss/overthinking_eye_1"
+    },
+    "part=eye_2": {
+      "model": "hexcreating:block/boss/overthinking_eye_2"
+    },
+    "part=tentacle_0": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_0"
+    },
+    "part=tentacle_1": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_1"
+    },
+    "part=tentacle_2": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_2"
+    },
+    "part=tentacle_3": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_3"
+    },
+    "part=tentacle_4": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_4"
+    },
+    "part=tentacle_5": {
+      "model": "hexcreating:block/boss/overthinking_tentacle_5"
+    }
+  }
+}

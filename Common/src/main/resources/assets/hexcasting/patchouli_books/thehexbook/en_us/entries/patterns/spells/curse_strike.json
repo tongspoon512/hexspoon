@@ -1,0 +1,30 @@
+{
+  "name": "hexspoon.entry.curse_strike",
+  "category": "hexcasting:patterns/spells",
+  "icon": "minecraft:netherite_sword",
+  "sortnum": 31,
+  "advancement": "hexcasting:root",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexspoon.page.curse_strike.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexspoon.page.curse_strike.1"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:curse_strike",
+      "anchor": "hexspoon:curse_strike",
+      "input": "entity",
+      "output": "",
+      "text": "hexspoon.page.curse_strike.pattern"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexspoon.page.curse_strike.2"
+    }
+  ]
+}

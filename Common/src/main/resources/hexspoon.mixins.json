@@ -5,10 +5,12 @@
   "package": "dev.hexspoon.mixin",
   "mixins": [
     "MixinCastingEnvironment",
+    "MixinLivingEntityHurt",
     "MixinMediaHelper",
     "MixinPlayerBasedCastEnv"
   ],
   "client": [
-    "client.MixinClientMessageHandlers"
+    "client.MixinClientMessageHandlers",
+    "client.MixinResourceTexture"
   ]
 }

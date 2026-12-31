@@ -5,6 +5,9 @@ import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
 import dev.hexspoon.actions.environment.OpBooleanPlane
 import dev.hexspoon.actions.spells.OpAdvancedPickup
+import dev.hexspoon.actions.spells.OpBarrierShield
+import dev.hexspoon.actions.spells.OpClairvoyance
+import dev.hexspoon.actions.spells.OpCurseStrike
 import dev.hexspoon.actions.spells.OpFallBlock
 import dev.hexspoon.actions.spells.OpForLoop
 import dev.hexspoon.actions.spells.OpGainExperience
@@ -13,6 +16,9 @@ import dev.hexspoon.actions.spells.OpLifeBreed
 import dev.hexspoon.actions.spells.OpLifeExcite
 import dev.hexspoon.actions.spells.OpLifeGrow
 import dev.hexspoon.actions.spells.OpPickupItem
+import dev.hexspoon.actions.spells.OpPsychicShock
+import dev.hexspoon.actions.spells.OpSanityGet
+import dev.hexspoon.actions.spells.OpSanityStabilize
 import dev.hexspoon.actions.spells.OpSpawnBezierParticles
 import dev.hexspoon.actions.spells.OpSpawnParticles
 import dev.hexspoon.actions.spells.OpThreeSunsAdrift
@@ -146,6 +152,30 @@ object HexSpoonActions {
     val FOR_LOOP = make("for_loop",
         ActionRegistryEntry(HexPattern.fromAngles("qaweedwaqqwde", HexDir.SOUTH_WEST),
             OpForLoop))
+
+    @JvmField
+    val SANITY_GET = make("sanity_get",
+        ActionRegistryEntry(HexPattern.fromAngles("qawqwd", HexDir.EAST), OpSanityGet))
+
+    @JvmField
+    val SANITY_STABILIZE = make("sanity_stabilize",
+        ActionRegistryEntry(HexPattern.fromAngles("qwdwaq", HexDir.EAST), OpSanityStabilize))
+
+    @JvmField
+    val CLAIRVOYANCE = make("clairvoyance",
+        ActionRegistryEntry(HexPattern.fromAngles("awdqwq", HexDir.EAST), OpClairvoyance))
+
+    @JvmField
+    val PSYCHIC_SHOCK = make("psychic_shock",
+        ActionRegistryEntry(HexPattern.fromAngles("dwqawq", HexDir.EAST), OpPsychicShock))
+
+    @JvmField
+    val BARRIER_SHIELD = make("barrier_shield",
+        ActionRegistryEntry(HexPattern.fromAngles("wqawdq", HexDir.EAST), OpBarrierShield))
+
+    @JvmField
+    val CURSE_STRIKE = make("curse_strike",
+        ActionRegistryEntry(HexPattern.fromAngles("ddqdqdqdqdqdew", HexDir.WEST), OpCurseStrike))
 
     private fun make(name: String, entry: ActionRegistryEntry): ActionRegistryEntry {
         val old = ACTIONS.put(HexSpoon.id(name), entry)

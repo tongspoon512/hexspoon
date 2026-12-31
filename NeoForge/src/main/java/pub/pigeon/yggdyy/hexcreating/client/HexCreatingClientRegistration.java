@@ -7,6 +7,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
 import pub.pigeon.yggdyy.hexcreating.HexCreatingCompat;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossEntities;
 import pub.pigeon.yggdyy.hexcreating.client.render.BoardRenderer;
 import pub.pigeon.yggdyy.hexcreating.fluids.HexCreatingFluids;
 
@@ -28,6 +29,10 @@ public final class HexCreatingClientRegistration {
         event.registerBlockEntityRenderer(HexCreatingBlockEntities.BOARD, BoardRenderer::new);
         event.registerBlockEntityRenderer(HexCreatingBlockEntities.IOTA_WIRE_CONNECTOR,
             pub.pigeon.yggdyy.hexcreating.client.render.IotaWireConnectorRenderer::new);
+        event.registerEntityRenderer(HexCreatingBossEntities.OVERTHINKING,
+            HexCreatingBossRenderer::new);
+        event.registerEntityRenderer(HexCreatingBossEntities.OVERTHINKING_PART,
+            HexCreatingBossPartRenderer::new);
     }
 
     /**

@@ -77,6 +77,10 @@ object OpIdleTransfiguration : SpellAction {
 
             env.world.addFreshEntity(newEntity)
             target.discard()
+            // 仅玩家直接施法（手持/封装物品）承担理智消耗；领域、法环、磁带等自动环境除外
+            if (env is at.petrak.hexcasting.api.casting.eval.env.PlayerBasedCastEnv) {
+                env.getCaster()?.let { dev.hexspoon.sanity.SanityManager.onIdleTransfiguration(it) }
+            }
         }
     }
 }

@@ -21,6 +21,9 @@ public final class HexCreatingClientCompat {
         }
         HexCreatingPonder.register();
         HexCreatingClientRegistration.registerScryingLens();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+            net.neoforged.neoforge.client.event.ClientTickEvent.Post.class,
+            e -> HexCreatingBossPonderClient.tick(net.minecraft.client.Minecraft.getInstance()));
     }
 
     /**

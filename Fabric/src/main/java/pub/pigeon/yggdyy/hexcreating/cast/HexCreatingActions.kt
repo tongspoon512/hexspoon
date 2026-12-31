@@ -25,6 +25,7 @@ import com.zurrtum.create.content.processing.burner.BlazeBurnerBlockEntity.FuelT
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
 import pub.pigeon.yggdyy.hexcreating.HexCreatingCompat
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks
@@ -32,6 +33,11 @@ import pub.pigeon.yggdyy.hexcreating.blocks.train_gate.TrainGateCoreBlockEntity
 import java.util.function.BiConsumer
 import kotlin.math.abs
 import kotlin.math.min
+import at.petrak.hexcasting.api.casting.ParticleSpray
+import at.petrak.hexcasting.api.casting.mishaps.MishapBadCaster
+import dev.hexspoon.actions.mishaps.MishapLogistics
+import dev.hexspoon.logistics.LogisticsBindingStore
+import java.util.UUID
 
 /**
  * All HexCreating patterns. Ported from upstream; only the Create API package and the
@@ -58,6 +64,8 @@ object HexCreatingActions {
             OpKineticNetworkStressUsedPurification())
         add("kinetic_stress_purification", "qadedaqq", HexDir.SOUTH_WEST, OpKineticStressPurification())
         add("train_gate_set_up_gambit", "aadqwqwqwqwqwqqqaq", HexDir.SOUTH_WEST, OpTrainGateSetUpGambit())
+        add("tune_frequency", "weqwwqaeeeaqwwqewae", HexDir.EAST, OpTuneFrequency())
+        add("dispatch", "eeqawqwqwedwwewweww", HexDir.SOUTH_EAST, OpDispatch())
     }
 
     private fun add(name: String, stroke: String, dir: HexDir, action: Action) {
@@ -279,6 +287,72 @@ class OpTrainGateSetUpGambit : SpellAction {
                 core1.setUpGate(pos2)
                 core2.setUpGate(pos1)
             }
+        }
+    }
+}
+
+
+/**
+ * 调频：出栈一个向量（方块坐标），把玩家绑定到该方块所属的 Create 物流网络。消耗 10 紫水晶粉。
+ */
+class OpTuneFrequency : SpellAction {
+    override val argc = 1
+    private val MEDIA_COST = 10L * MediaConstants.DUST_UNIT
+
+    override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
+        val caster = env.castingEntity as? ServerPlayer ?: throw MishapBadCaster()
+        val pos = args.getBlockPos(0, argc)
+        env.assertPosInRangeForEditing(pos)
+        val networkId = LogisticsCompat.getNetworkId(env.world, pos)
+            ?: throw MishapBadBlock(pos, Component.translatable("mishaps.need_logistics_link"))
+        return SpellAction.Result(
+            Spell(caster, networkId, pos),
+            MEDIA_COST,
+            listOf(ParticleSpray.burst(Vec3.atCenterOf(pos), 0.6, 8)),
+        )
+    }
+
+    private data class Spell(
+        val caster: ServerPlayer,
+        val networkId: UUID,
+        val pos: BlockPos,
+    ) : RenderedSpell {
+        override fun cast(env: CastingEnvironment) {
+            LogisticsBindingStore.setNetworkId(caster, networkId)
+            caster.sendOverlayMessage(
+                Component.translatable("hexcreating.message.tuned", networkId.toString().take(8)),
+            )
+        }
+    }
+}
+
+/**
+ * 发报：无输入，消耗 0.25 紫水晶粉，打开绑定物流网络的自建发报机界面。
+ */
+class OpDispatch : SpellAction {
+    override val argc = 0
+    private val MEDIA_COST = MediaConstants.DUST_UNIT / 4L
+
+    override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
+        val caster = env.castingEntity as? ServerPlayer ?: throw MishapBadCaster()
+        val networkId = LogisticsBindingStore.get(caster).networkId()
+            ?: throw MishapLogistics("hexcreating.mishap.not_tuned")
+        if (!LogisticsCompat.mayInteract(networkId, caster)) {
+            throw MishapLogistics("hexcreating.mishap.locked")
+        }
+        return SpellAction.Result(
+            Spell(caster, networkId),
+            MEDIA_COST,
+            listOf(ParticleSpray.burst(caster.position().add(0.0, 1.0, 0.0), 0.6, 8)),
+        )
+    }
+
+    private data class Spell(
+        val caster: ServerPlayer,
+        val networkId: UUID,
+    ) : RenderedSpell {
+        override fun cast(env: CastingEnvironment) {
+            LogisticsCompat.open(caster, networkId)
         }
     }
 }

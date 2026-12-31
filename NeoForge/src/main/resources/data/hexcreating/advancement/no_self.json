@@ -1,0 +1,23 @@
+{
+  "parent": "hexcasting:root",
+  "display": {
+    "icon": {
+      "id": "hexcreating:anomalous_thought_key"
+    },
+    "title": {
+      "translate": "advancement.hexcreating.no_self"
+    },
+    "description": {
+      "translate": "advancement.hexcreating.no_self.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "grant": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

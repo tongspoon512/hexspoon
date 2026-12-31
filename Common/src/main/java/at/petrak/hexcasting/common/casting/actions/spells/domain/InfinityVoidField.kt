@@ -12,13 +12,10 @@ import java.util.IdentityHashMap
 import java.util.UUID
 
 /**
- * Runtime state for 「无量空处」: players are sealed for 30 seconds (darkness, blindness, slowness V
- * and no spellcasting), mobs lose their AI for 60 seconds.
+ * Runtime state for 「无量空处」: players are sealed for the given seconds (darkness, blindness,
+ * slowness V and no spellcasting), mobs lose their AI for the full duration.
  */
 object InfinityVoidField {
-    private const val PLAYER_LOCK_TICKS = 30 * 20
-    private const val MOB_LOCK_TICKS = 60 * 20
-
     private class MobLock(
         val level: ServerLevel,
         val id: UUID,
@@ -33,23 +30,27 @@ object InfinityVoidField {
 
     private fun now(level: ServerLevel): Long = level.server.overworld().gameTime
 
-    fun apply(level: ServerLevel, entity: LivingEntity) {
+    /** 按秒数生效：玩家时长减半，普通实体持续完整秒数。 */
+    fun apply(level: ServerLevel, entity: LivingEntity, seconds: Double) {
         this.ensureLoaded(level)
         val now = now(level)
         if (entity is ServerPlayer) {
-            val end = maxOf(this.playerLocks[entity.uuid] ?: 0L, now + PLAYER_LOCK_TICKS)
+            val ticks = maxOf(1L, Math.round(seconds * 10.0))
+            val end = maxOf(this.playerLocks[entity.uuid] ?: 0L, now + ticks)
             this.playerLocks[entity.uuid] = end
-            entity.addEffect(MobEffectInstance(MobEffects.DARKNESS, PLAYER_LOCK_TICKS))
-            entity.addEffect(MobEffectInstance(MobEffects.BLINDNESS, PLAYER_LOCK_TICKS))
-            entity.addEffect(MobEffectInstance(MobEffects.SLOWNESS, PLAYER_LOCK_TICKS, 4))
+            entity.addEffect(MobEffectInstance(MobEffects.DARKNESS, ticks.toInt()))
+            entity.addEffect(MobEffectInstance(MobEffects.BLINDNESS, ticks.toInt()))
+            entity.addEffect(MobEffectInstance(MobEffects.SLOWNESS, ticks.toInt(), 4))
             this.sync(level)
+            dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, entity)
         } else if (entity is Mob) {
+            val ticks = maxOf(1L, Math.round(seconds * 20.0))
             val existing = this.mobLocks[entity.uuid]
             if (existing != null && existing.level === level) {
                 // 重复命中时只延长锁定，保留最初记录的 NoAI 状态
-                existing.endTick = maxOf(existing.endTick, now + MOB_LOCK_TICKS)
+                existing.endTick = maxOf(existing.endTick, now + ticks)
             } else {
-                this.mobLocks[entity.uuid] = MobLock(level, entity.uuid, now + MOB_LOCK_TICKS, entity.isNoAi)
+                this.mobLocks[entity.uuid] = MobLock(level, entity.uuid, now + ticks, entity.isNoAi)
             }
             entity.isNoAi = true
             this.sync(level)
@@ -62,6 +63,33 @@ object InfinityVoidField {
         this.ensureLoaded(level)
         val end = this.playerLocks[player.uuid] ?: return false
         return end > now(level)
+    }
+
+    /** Boss 阶段三专用：直接按传入 tick 数锁定玩家（不再减半），并保留理智重锤与低理智延长规则。 */
+    fun applyPlayerLockTicks(level: ServerLevel, player: ServerPlayer, lockTicks: Int) {
+        if (lockTicks <= 0) return
+        this.ensureLoaded(level)
+        val now = now(level)
+        val ticks = lockTicks.toLong()
+        val end = maxOf(this.playerLocks[player.uuid] ?: 0L, now + ticks)
+        this.playerLocks[player.uuid] = end
+        player.addEffect(MobEffectInstance(MobEffects.DARKNESS, lockTicks))
+        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, lockTicks))
+        player.addEffect(MobEffectInstance(MobEffects.SLOWNESS, lockTicks, 4))
+        this.sync(level)
+        dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, player)
+    }
+
+    /** 供理智系统在低理智中招时延长玩家封锁（硬上限 120 秒，防止无限叠加）。 */
+    fun extendPlayerLock(player: ServerPlayer, extraTicks: Long) {
+        if (extraTicks <= 0L) return
+        val level = player.level() as? ServerLevel ?: return
+        this.ensureLoaded(level)
+        val now = now(level)
+        val current = this.playerLocks[player.uuid] ?: return
+        if (current <= now) return
+        this.playerLocks[player.uuid] = minOf(current + extraTicks, now + 120 * 20L)
+        this.sync(level)
     }
 
     fun onPlayerDeath(player: ServerPlayer) {

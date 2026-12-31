@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:glass_bottle",
+    "minecraft:ghast_tear",
+    "hexcasting:amethyst_dust"
+  ],
+  "result": {
+    "id": "hexspoon:soul_elixir",
+    "count": 1
+  }
+}

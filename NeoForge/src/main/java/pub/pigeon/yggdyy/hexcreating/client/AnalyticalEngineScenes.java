@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import pub.pigeon.yggdyy.hexcreating.blocks.AnalyticalEngineBlock;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks;
+import pub.pigeon.yggdyy.hexcreating.blocks.IotaWireConnectorBlock;
 import pub.pigeon.yggdyy.hexcreating.items.HexCreatingItems;
 
 /**
@@ -34,7 +35,7 @@ public final class AnalyticalEngineScenes {
     }
 
     public static void controller(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("analytical_engine_controller", "Analytical Engine Basics");
+        scene.title("analytical_engine_controller", HexPonderUtils.tr("analytical_engine_controller", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.showBasePlate();
         showArea(scene, util, 1, 1, 1, 3, 1, 3);
@@ -45,7 +46,7 @@ public final class AnalyticalEngineScenes {
                 .setValue(AnalyticalEngineBlock.FACING, Direction.NORTH));
         scene.overlay().showText(80)
             .attachKeyFrame()
-            .text("The Controller executes the program and owns the stack, ports and media buffer.")
+            .text(HexPonderUtils.tr("analytical_engine_controller", "text_1"))
             .pointAt(util.vector().blockSurface(controllerPos, Direction.UP))
             .placeNearTarget();
         scene.idle(90);
@@ -54,23 +55,23 @@ public final class AnalyticalEngineScenes {
             HexCreatingBlocks.ANALYTICAL_ENGINE_ALU.defaultBlockState());
         scene.overlay().showText(80)
             .attachKeyFrame()
-            .text("Each adjacent ALU adds program length, stack depth and instructions per tick.")
+            .text(HexPonderUtils.tr("analytical_engine_controller", "text_2"))
             .pointAt(util.vector().blockSurface(aluPos, Direction.UP))
             .placeNearTarget();
         scene.idle(90);
 
         BlockPos interfacePos = place(scene, new BlockPos(2, 1, 1),
             HexCreatingBlocks.ANALYTICAL_ENGINE_KINETIC_INTERFACE.defaultBlockState());
-        scene.overlay().showText(80)
+        scene.overlay().showText(100)
             .attachKeyFrame()
-            .text("The Kinetic Interface feeds rotational force in and turns it into media.")
+            .text(HexPonderUtils.tr("analytical_engine_controller", "text_3"))
             .pointAt(util.vector().blockSurface(interfacePos, Direction.UP))
             .placeNearTarget();
-        scene.idle(90);
+        scene.idle(110);
     }
 
     public static void program(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("analytical_engine_program", "Programs and Instructions");
+        scene.title("analytical_engine_program", HexPonderUtils.tr("analytical_engine_program", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.showBasePlate();
         showArea(scene, util, 2, 1, 2, 2, 1, 2);
@@ -80,25 +81,32 @@ public final class AnalyticalEngineScenes {
             HexCreatingBlocks.ANALYTICAL_ENGINE_CONTROLLER.defaultBlockState());
         scene.overlay().showText(90)
             .attachKeyFrame()
-            .text("Write a program onto a Paper Reel, then insert it into the Controller.")
+            .text(HexPonderUtils.tr("analytical_engine_program", "text_1"))
             .pointAt(util.vector().blockSurface(controllerPos, Direction.UP))
             .placeNearTarget();
         scene.idle(40);
 
-        scene.world().createItemEntity(new Vec3(2.5, 2.2, 2.5), Vec3.ZERO,
+        scene.world().createItemEntity(controllerPos.above().getBottomCenter(), Vec3.ZERO,
             new ItemStack(HexCreatingItems.PAPER_REEL));
         scene.idle(60);
 
         scene.overlay().showText(90)
             .attachKeyFrame()
-            .text("Jump, Jump-if-zero, Wait, Read, Emit and Halt drive patterns and the iota network.")
+            .text(HexPonderUtils.tr("analytical_engine_program", "text_2"))
+            .pointAt(util.vector().blockSurface(controllerPos, Direction.UP))
+            .placeNearTarget();
+        scene.idle(100);
+
+        scene.overlay().showText(90)
+            .attachKeyFrame()
+            .text(HexPonderUtils.tr("analytical_engine_program", "text_3"))
             .pointAt(util.vector().blockSurface(controllerPos, Direction.UP))
             .placeNearTarget();
         scene.idle(100);
     }
 
     public static void network(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("analytical_engine_network", "Iota Networking");
+        scene.title("analytical_engine_network", HexPonderUtils.tr("analytical_engine_network", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.showBasePlate();
         showArea(scene, util, 1, 1, 1, 3, 1, 3);
@@ -108,19 +116,22 @@ public final class AnalyticalEngineScenes {
             HexCreatingBlocks.ANALYTICAL_ENGINE_CONTROLLER.defaultBlockState());
         scene.overlay().showText(80)
             .attachKeyFrame()
-            .text("Wrench a face to turn it into an Input, Output, Program or Redstone port.")
+            .text(HexPonderUtils.tr("analytical_engine_network", "text_1"))
             .pointAt(util.vector().blockSurface(controllerPos, Direction.UP))
             .placeNearTarget();
         scene.idle(90);
 
-        BlockPos connectorPos = place(scene, new BlockPos(2, 1, 3),
-            HexCreatingBlocks.IOTA_WIRE_CONNECTOR.defaultBlockState());
+        // 连接器本体是不可见方块，插座由方块状态驱动渲染；这里点亮北/南两个插座以便在场景中可见。
+        BlockState connectorState = HexCreatingBlocks.IOTA_WIRE_CONNECTOR.defaultBlockState()
+            .setValue(IotaWireConnectorBlock.NORTH, true)
+            .setValue(IotaWireConnectorBlock.SOUTH, true);
+        BlockPos connectorPos = place(scene, new BlockPos(2, 1, 3), connectorState);
         place(scene, new BlockPos(2, 1, 1), HexCreatingBlocks.IOTA_PACK_OBSERVER.defaultBlockState());
-        scene.overlay().showText(80)
+        scene.overlay().showText(110)
             .attachKeyFrame()
-            .text("Adjacent iota connectors relay packs between machines; channels keep them apart.")
+            .text(HexPonderUtils.tr("analytical_engine_network", "text_2"))
             .pointAt(util.vector().blockSurface(connectorPos, Direction.UP))
             .placeNearTarget();
-        scene.idle(90);
+        scene.idle(120);
     }
 }

@@ -71,10 +71,71 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             override fun sendToServer(message: IMessage) =
                 HexSpoonNeoForgePacketHandler.sendToServer(message)
         })
+        dev.hexspoon.grid.GridSpacingStore.setPlatform(object : dev.hexspoon.grid.GridSpacingStore.Platform {
+            override fun getSpacing(player: net.minecraft.server.level.ServerPlayer): Double =
+                player.getData(HexSpoonAttachments.GRID_SPACING).spacing
+
+            override fun setSpacing(player: net.minecraft.server.level.ServerPlayer, spacing: Double) {
+                player.getData(HexSpoonAttachments.GRID_SPACING).spacing = spacing
+            }
+        })
+        dev.hexspoon.sanity.SanityStore.setPlatform(object : dev.hexspoon.sanity.SanityStore.Platform {
+            override fun getSanity(player: net.minecraft.server.level.ServerPlayer): Double =
+                player.getData(HexSpoonAttachments.SANITY).sanity
+
+            override fun setSanity(player: net.minecraft.server.level.ServerPlayer, sanity: Double) {
+                player.getData(HexSpoonAttachments.SANITY).sanity = sanity
+            }
+
+            override fun isInitialized(player: net.minecraft.server.level.ServerPlayer): Boolean =
+                player.getData(HexSpoonAttachments.SANITY).initialized
+
+            override fun setInitialized(player: net.minecraft.server.level.ServerPlayer, initialized: Boolean) {
+                player.getData(HexSpoonAttachments.SANITY).initialized = initialized
+            }
+
+            override fun isMigrated(player: net.minecraft.server.level.ServerPlayer): Boolean =
+                player.getData(HexSpoonAttachments.SANITY).migrated
+
+            override fun setMigrated(player: net.minecraft.server.level.ServerPlayer, migrated: Boolean) {
+                player.getData(HexSpoonAttachments.SANITY).migrated = migrated
+            }
+
+            override fun getLockEnd(player: net.minecraft.server.level.ServerPlayer): Long =
+                player.getData(HexSpoonAttachments.SANITY).lockEndGameTime
+
+            override fun setLockEnd(player: net.minecraft.server.level.ServerPlayer, lockEndGameTime: Long) {
+                player.getData(HexSpoonAttachments.SANITY).lockEndGameTime = lockEndGameTime
+            }
+        })
+
+        dev.hexspoon.logistics.LogisticsBindingStore.setPlatform(
+            object : dev.hexspoon.logistics.LogisticsBindingStore.Platform {
+                override fun get(player: net.minecraft.server.level.ServerPlayer): dev.hexspoon.logistics.LogisticsBindingStore.Binding {
+                    val data = player.getData(HexSpoonAttachments.LOGISTICS_BINDING)
+                    val id = if (data.networkId.isEmpty()) null else runCatching { java.util.UUID.fromString(data.networkId) }.getOrNull()
+                    return dev.hexspoon.logistics.LogisticsBindingStore.Binding(id, data.lastAddress)
+                }
+
+                override fun set(player: net.minecraft.server.level.ServerPlayer, binding: dev.hexspoon.logistics.LogisticsBindingStore.Binding) {
+                    val data = player.getData(HexSpoonAttachments.LOGISTICS_BINDING)
+                    data.networkId = binding.networkId()?.toString() ?: ""
+                    data.lastAddress = binding.lastAddress()
+                }
+            }
+        )
 
         modBus.addListener(RegisterEvent::class.java, ::onRegister)
         modBus.addListener(FMLCommonSetupEvent::class.java) { commonSetup() }
         modBus.addListener(EntityAttributeModificationEvent::class.java, ::onAttributeModification)
+        modBus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent::class.java) { event ->
+            if (HexCreatingCompat.isCreateLoaded()) {
+                event.put(
+                    pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossEntities.OVERTHINKING,
+                    pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBoss.createAttributes().build()
+                )
+            }
+        }
         modBus.addListener(BuildCreativeModeTabContentsEvent::class.java, ::onBuildCreativeTab)
         modBus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent::class.java) { event ->
             if (HexCreatingCompat.isCreateLoaded()) {
@@ -104,7 +165,10 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
 
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
             net.neoforged.neoforge.event.RegisterCommandsEvent::class.java
-        ) { event -> HexParseCommand.register(event.dispatcher) }
+        ) { event ->
+            HexParseCommand.register(event.dispatcher)
+            dev.hexspoon.sanity.SanityCommand.register(event.dispatcher)
+        }
     }
 
     private fun onRegister(event: RegisterEvent) {
@@ -143,13 +207,33 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
                 }
             }
             Registries.MENU -> HexDebugRegistry.registerMenus(bind(event, Registries.MENU))
-            Registries.ATTRIBUTE -> HexDebugAttributes.register(bind(event, Registries.ATTRIBUTE))
+            Registries.ENTITY_TYPE -> {
+                event.register(Registries.ENTITY_TYPE, HexSpoon.id("sanity_nightmare")) {
+                    dev.hexspoon.api.HexSpoonEntities.NIGHTMARE
+                }
+                if (HexCreatingCompat.isCreateLoaded()) {
+                    HexCreatingRegistration.registerEntityTypes(bind(event, Registries.ENTITY_TYPE))
+                }
+            }
+            Registries.ATTRIBUTE -> {
+                HexDebugAttributes.register(bind(event, Registries.ATTRIBUTE))
+                dev.hexspoon.attributes.HexSpoonAttributes.register(bind(event, Registries.ATTRIBUTE))
+            }
             NeoForgeRegistries.Keys.ATTACHMENT_TYPES -> {
                 event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, HexSpoon.id("cassettes")) {
                     HexSpoonAttachments.CASSETTES
                 }
                 event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, HexSpoon.id("chat_prefix")) {
                     HexSpoonAttachments.CHAT_PREFIX
+                }
+                event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, HexSpoon.id("grid_spacing")) {
+                    HexSpoonAttachments.GRID_SPACING
+                }
+                event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, HexSpoon.id("sanity")) {
+                    HexSpoonAttachments.SANITY
+                }
+                event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, HexSpoon.id("logistics_binding")) {
+                    HexSpoonAttachments.LOGISTICS_BINDING
                 }
             }
             BuiltInRegistries.TRIGGER_TYPES.key() -> CassetteTrigger.register()
@@ -187,6 +271,9 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA),
             HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA_MAX),
             HexDebugAttributes.holder(HexDebugAttributes.PERSONAL_MEDIA_REGEN),
+            dev.hexspoon.attributes.HexSpoonAttributes.holder(dev.hexspoon.attributes.HexSpoonAttributes.SANITY),
+            dev.hexspoon.attributes.HexSpoonAttributes.holder(dev.hexspoon.attributes.HexSpoonAttributes.SANITY_MAX),
+            dev.hexspoon.attributes.HexSpoonAttributes.holder(dev.hexspoon.attributes.HexSpoonAttributes.GRID_SPACING),
         )) {
             event.add(EntityType.PLAYER, holder)
         }
@@ -196,6 +283,8 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
         if (event.tab == at.petrak.hexcasting.common.lib.HexCreativeTabs.HEX) {
             event.accept(HexSpoonItems.LENS_ASSEMBLY)
             event.accept(HexSpoonItems.SLOW_RELEASE_SAW)
+            event.accept(HexSpoonItems.SOUL_ELIXIR)
+            event.accept(HexSpoonItems.CALMING_POTION)
             event.accept(HexDebugRegistry.SPLICING_TABLE_ITEM)
             event.accept(HexCassetteItems.CASSETTE)
             if (HexCreatingCompat.isCreateLoaded()) {
@@ -214,8 +303,18 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
     private fun registerGameEvents() {
         val bus = NeoForge.EVENT_BUS
 
-        bus.addListener(ServerStartingEvent::class.java) { event -> OpScheduleCall.ResetQueue(event.server) }
-        bus.addListener(ServerStoppingEvent::class.java) { PersonalManaHolder.clearCaches() }
+        bus.addListener(ServerStartingEvent::class.java) { event ->
+            OpScheduleCall.ResetQueue(event.server)
+            dev.hexspoon.sanity.SanityManager.clearAll()
+            dev.hexspoon.curse.CurseStrikeManager.clear()
+            dev.hexspoon.logistics.LogisticsSessions.clearAll()
+        }
+        bus.addListener(ServerStoppingEvent::class.java) {
+            PersonalManaHolder.clearCaches()
+            dev.hexspoon.sanity.SanityManager.clearAll()
+            dev.hexspoon.curse.CurseStrikeManager.clear()
+            dev.hexspoon.logistics.LogisticsSessions.clearAll()
+        }
         // 与 Fabric 一致：启动完成与数据包重载（NeoForge 在 /reload 后以 player=null 触发 OnDatapackSyncEvent）时清理缓存
         bus.addListener(ServerStartedEvent::class.java) { PersonalManaHolder.clearCaches() }
         bus.addListener(OnDatapackSyncEvent::class.java) { event ->
@@ -230,6 +329,7 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
                 if (player.isDeadOrDying) continue
                 player.cassetteState.tick(player)
             }
+            dev.hexspoon.curse.CurseStrikeManager.tickEnd(event.server)
         }
         bus.addListener(LevelTickEvent.Post::class.java) { event ->
             val level = event.level as? net.minecraft.server.level.ServerLevel ?: return@addListener
@@ -238,6 +338,7 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             AreaField.tick(level)
             InfinityVoidField.tick(level)
             PersonalMediaRegen.tick(level)
+            dev.hexspoon.sanity.SanityManager.tick(level)
         }
         bus.addListener(ServerStoppingEvent::class.java) {
             ThreeSunsAdriftField.clear()
@@ -259,11 +360,27 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
                 }
             }
         }
+        bus.addListener(PlayerEvent.PlayerLoggedInEvent::class.java) { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            dev.hexspoon.grid.GridSpacingStore.migrateLegacy(player)
+            dev.hexspoon.sanity.SanityManager.onPlayerJoin(player)
+        }
         bus.addListener(PlayerEvent.PlayerLoggedOutEvent::class.java) { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
             PersonalManaHolder.forget(player)
             OpScheduleCall.forgetPlayer(player)
             NeoForgeMoreIotasXplat.forgetPlayer(player)
+            dev.hexspoon.sanity.SanityManager.onPlayerLeave(player)
+            dev.hexspoon.logistics.LogisticsSessions.remove(player)
+        }
+        bus.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem::class.java) { event ->
+            if (event.side.isServer) {
+                val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+                if (dev.hexspoon.sanity.SanityManager.tryCrystalCalm(player, event.itemStack)) {
+                    event.cancellationResult = net.minecraft.world.InteractionResult.SUCCESS
+                    event.isCanceled = true
+                }
+            }
         }
         // 停服/重载时清理聊天缓存，避免跨存档残留
         bus.addListener(ServerStoppingEvent::class.java) { NeoForgeMoreIotasXplat.clear() }

@@ -7,6 +7,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import pub.pigeon.yggdyy.hexcreating.HexCreatingCompat;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossItems;
 import pub.pigeon.yggdyy.hexcreating.items.HexCreatingItems;
 
 /**
@@ -69,7 +70,7 @@ public final class HexCreatingPonder {
 
             items.forComponents(HexCreatingItems.THOUGHT_KEY_PATTERN_SPELL_1)
                 .addStoryBoard(EMPTY_5_5, PatternScenes1::edifyTreePattern)
-                .addStoryBoard(EMPTY_5_5, PatternScenes1::edifyTreePractice);
+                .addStoryBoard(EMPTY_5_5_10, PatternScenes1::edifyTreePractice);
 
             items.forComponents(HexCreatingItems.THOUGHT_KEY_ANALYTICAL_ENGINE)
                 .addStoryBoard(EMPTY_5_5, AnalyticalEngineScenes::controller);
@@ -79,6 +80,9 @@ public final class HexCreatingPonder {
 
             items.forComponents(HexCreatingItems.THOUGHT_KEY_ANALYTICAL_ENGINE_NETWORK)
                 .addStoryBoard(EMPTY_5_5, AnalyticalEngineScenes::network);
+
+            items.forComponents(HexCreatingBossItems.ANOMALOUS_THOUGHT_KEY)
+                .addStoryBoard(EMPTY_5_5, BossPonderScenes::overthinking);
         }
     }
 }

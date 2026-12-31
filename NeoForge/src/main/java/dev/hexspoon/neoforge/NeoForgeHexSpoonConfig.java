@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import dev.drtheo.spellwheel.config.SpellWheelConfig;
 import dev.hexspoon.HexSpoon;
 import dev.hexspoon.api.HexSpoonConfig;
+import dev.hexspoon.config.SanityServerConfig;
 import me.shedaniel.autoconfig.AutoConfig;
 import me.shedaniel.autoconfig.ConfigData;
 import me.shedaniel.autoconfig.annotation.Config;
@@ -42,8 +43,6 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
     @Config(name = "client")
     public static final class Client implements HexSpoonConfig.ClientAccess, ConfigData {
         @ConfigEntry.Gui.Tooltip
-        private double gridSpacing = HexSpoonConfig.DEFAULT_GRID_SPACING;
-        @ConfigEntry.Gui.Tooltip
         @ConfigEntry.BoundedDiscrete(min = 3, max = 20)
         private int patternAutocompleteCount = HexSpoonConfig.DEFAULT_PATTERN_AUTOCOMPLETE_COUNT;
         @ConfigEntry.Gui.Tooltip
@@ -54,7 +53,6 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
 
         @Override
         public void validatePostLoad() throws ValidationException {
-            this.gridSpacing = Mth.clamp(this.gridSpacing, 0.5, 2.0);
             this.patternAutocompleteCount = Mth.clamp(this.patternAutocompleteCount, 3, 20);
             if (this.spellWheel == null) {
                 this.spellWheel = new SpellWheelConfig();
@@ -69,17 +67,6 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
 
         @Override
         public void save() {
-            AutoConfig.getConfigHolder(NeoForgeHexSpoonConfig.class).save();
-        }
-
-        @Override
-        public double gridSpacing() {
-            return gridSpacing;
-        }
-
-        @Override
-        public void setGridSpacing(double spacing) {
-            this.gridSpacing = Mth.clamp(spacing, 0.5, 2.0);
             AutoConfig.getConfigHolder(NeoForgeHexSpoonConfig.class).save();
         }
 
@@ -143,6 +130,10 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
         private List<String> idleTransfigurationBlacklist =
             new ArrayList<>(HexSpoonConfig.DEFAULT_IDLE_TRANSFIGURATION_BLACKLIST);
 
+        @ConfigEntry.Gui.CollapsibleObject
+        @ConfigEntry.Gui.Tooltip
+        private SanityServerConfig sanity = new SanityServerConfig();
+
         @Override
         public void validatePostLoad() throws ValidationException {
             this.maxCassettes = Math.max(0, maxCassettes);
@@ -161,8 +152,17 @@ public class NeoForgeHexSpoonConfig extends PartitioningSerializer.GlobalData {
                 this.maxEntityQueryRadius = HexSpoonConfig.DEFAULT_MAX_ENTITY_QUERY_RADIUS;
             }
             this.maxEntityQueryRadius = Math.max(1.0, this.maxEntityQueryRadius);
+            if (this.sanity == null) {
+                this.sanity = new SanityServerConfig();
+            }
+            this.sanity.validate();
             // 同步到 Common 侧供法术读取
             HexSpoonConfig.maxEntityQueryRadius = this.maxEntityQueryRadius;
+        }
+
+        @Override
+        public SanityServerConfig sanity() {
+            return sanity;
         }
 
         @Override

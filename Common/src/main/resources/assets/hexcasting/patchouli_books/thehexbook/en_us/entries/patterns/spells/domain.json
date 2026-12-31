@@ -18,7 +18,7 @@
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:domain/wind",
       "anchor": "hexspoon:domain/wind",
-      "input": "vector, vector, vector, vector, vector",
+      "input": "vec ×5",
       "output": "area",
       "text": "hexcasting.page.domain.wind"
     },
@@ -26,7 +26,7 @@
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:domain/fire",
       "anchor": "hexspoon:domain/fire",
-      "input": "vector, vector, vector",
+      "input": "vec ×3",
       "output": "area",
       "text": "hexcasting.page.domain.fire"
     },
@@ -34,7 +34,7 @@
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:domain/water",
       "anchor": "hexspoon:domain/water",
-      "input": "vector, number",
+      "input": "vec, num",
       "output": "area",
       "text": "hexcasting.page.domain.water"
     },
@@ -42,7 +42,7 @@
       "type": "hexcasting:pattern",
       "op_id": "hexspoon:domain/earth",
       "anchor": "hexspoon:domain/earth",
-      "input": "vector, vector",
+      "input": "vec ×2",
       "output": "area",
       "text": "hexcasting.page.domain.earth"
     },

@@ -1,6 +1,11 @@
 package dev.hexspoon.fabric.network;
 
 import at.petrak.hexcasting.common.msgs.IMessage;
+import dev.hexspoon.network.MsgGridSpacingUpdateC2S;
+import dev.hexspoon.network.MsgLogisticsOpenS2C;
+import dev.hexspoon.network.MsgLogisticsOrderC2S;
+import dev.hexspoon.network.MsgLogisticsRefreshC2S;
+import dev.hexspoon.network.MsgLogisticsStockS2C;
 import dev.hexspoon.network.MsgPullClipboardS2C;
 import dev.hexspoon.network.MsgPushClipboardC2S;
 import gay.object.hexdebug.networking.MsgSplicingTableActionC2S;
@@ -57,9 +62,21 @@ public class HexSpoonPacketHandler {
 
         var clipboardPull = registerS2CType(MsgPullClipboardS2C.ID, MsgPullClipboardS2C::deserialize);
         registerC2SType(MsgPushClipboardC2S.ID, MsgPushClipboardC2S::deserialize);
+
+        registerC2SType(MsgGridSpacingUpdateC2S.ID, MsgGridSpacingUpdateC2S::deserialize);
+        var sanitySync = registerS2CType(dev.hexspoon.network.MsgSanitySyncS2C.ID,
+            dev.hexspoon.network.MsgSanitySyncS2C::deserialize);
+        var clairvoyance = registerS2CType(dev.hexspoon.network.MsgClairvoyanceS2C.ID,
+            dev.hexspoon.network.MsgClairvoyanceS2C::deserialize);
+        registerC2SType(MsgLogisticsRefreshC2S.ID, MsgLogisticsRefreshC2S::deserialize);
+        registerC2SType(MsgLogisticsOrderC2S.ID, MsgLogisticsOrderC2S::deserialize);
+        var logisticsOpen = registerS2CType(MsgLogisticsOpenS2C.ID, MsgLogisticsOpenS2C::deserialize);
+        var logisticsStock = registerS2CType(MsgLogisticsStockS2C.ID, MsgLogisticsStockS2C::deserialize);
         var cassetteSync = registerS2CType(MsgCassetteSyncS2C.ID, MsgCassetteSyncS2C::deserialize);
         registerC2SType(MsgCassetteRemoveC2S.ID, MsgCassetteRemoveC2S::deserialize);
         registerC2SType(MsgCassetteSyncRequestC2S.ID, MsgCassetteSyncRequestC2S::deserialize);
+        registerC2SType(pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S.ID,
+            pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S::deserialize);
 
         registerServerReceiver(MsgSplicingTableGetDataC2S.ID,
             (msg, server, player) -> MsgSplicingTableGetDataC2S.handle(player));
@@ -81,6 +98,15 @@ public class HexSpoonPacketHandler {
             (msg, server, player) -> MsgCassetteRemoveC2S.handle(player, (MsgCassetteRemoveC2S) msg));
         registerServerReceiver(MsgCassetteSyncRequestC2S.ID,
             (msg, server, player) -> MsgCassetteSyncRequestC2S.handle(player));
+        registerServerReceiver(MsgGridSpacingUpdateC2S.ID,
+            (msg, server, player) -> MsgGridSpacingUpdateC2S.handle(player, (MsgGridSpacingUpdateC2S) msg));
+        registerServerReceiver(MsgLogisticsRefreshC2S.ID,
+            (msg, server, player) -> MsgLogisticsRefreshC2S.handle(player, (MsgLogisticsRefreshC2S) msg));
+        registerServerReceiver(MsgLogisticsOrderC2S.ID,
+            (msg, server, player) -> MsgLogisticsOrderC2S.handle(player, (MsgLogisticsOrderC2S) msg));
+        registerServerReceiver(pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S.ID,
+            (msg, server, player) -> pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossSummon
+                .handlePonderFinale(player));
 
         RECEIVERS.put(clipboardPull.id(),
             (msg, ctx) -> MsgPullClipboardS2C.handle((MsgPullClipboardS2C) msg));
@@ -88,6 +114,14 @@ public class HexSpoonPacketHandler {
             (msg, ctx) -> MsgSplicingTableNewDataS2C.handle((MsgSplicingTableNewDataS2C) msg));
         RECEIVERS.put(cassetteSync.id(),
             (msg, ctx) -> MsgCassetteSyncS2C.handle((MsgCassetteSyncS2C) msg));
+        RECEIVERS.put(sanitySync.id(),
+            (msg, ctx) -> dev.hexspoon.network.MsgSanitySyncS2C.handle((dev.hexspoon.network.MsgSanitySyncS2C) msg));
+        RECEIVERS.put(clairvoyance.id(),
+            (msg, ctx) -> dev.hexspoon.network.MsgClairvoyanceS2C.handle((dev.hexspoon.network.MsgClairvoyanceS2C) msg));
+        RECEIVERS.put(logisticsOpen.id(),
+            (msg, ctx) -> MsgLogisticsOpenS2C.handle((MsgLogisticsOpenS2C) msg));
+        RECEIVERS.put(logisticsStock.id(),
+            (msg, ctx) -> MsgLogisticsStockS2C.handle((MsgLogisticsStockS2C) msg));
     }
 
     // 剪贴板回传的保守限频与长度限制（隐私/防滥用加固）
@@ -125,8 +159,12 @@ public class HexSpoonPacketHandler {
             }
             registerClientReceiver(type, entry.getValue());
         }
-        // 切换服务器/断开连接时清理客户端卡带缓存
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> CassetteClientStorage.INSTANCE.clear());
+        // 切换服务器/断开连接时清理客户端卡带缓存与理智 HUD 状态
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CassetteClientStorage.INSTANCE.clear();
+            dev.hexspoon.client.SanityClientState.reset();
+            dev.hexspoon.client.ClairvoyanceClientState.reset();
+        });
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

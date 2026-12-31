@@ -1,6 +1,11 @@
 package dev.hexspoon.neoforge.network
 
 import at.petrak.hexcasting.common.msgs.IMessage
+import dev.hexspoon.network.MsgGridSpacingUpdateC2S
+import dev.hexspoon.network.MsgLogisticsOpenS2C
+import dev.hexspoon.network.MsgLogisticsOrderC2S
+import dev.hexspoon.network.MsgLogisticsRefreshC2S
+import dev.hexspoon.network.MsgLogisticsStockS2C
 import dev.hexspoon.network.MsgPullClipboardS2C
 import dev.hexspoon.network.MsgPushClipboardC2S
 import dev.hexspoon.neoforge.client.HexSpoonNeoForgeClientPacketHandler
@@ -70,6 +75,12 @@ object HexSpoonNeoForgePacketHandler {
         MsgPushClipboardC2S.ID to { MsgPushClipboardC2S.deserialize(it) },
         MsgCassetteRemoveC2S.ID to { MsgCassetteRemoveC2S.deserialize(it) },
         MsgCassetteSyncRequestC2S.ID to { MsgCassetteSyncRequestC2S.deserialize(it) },
+        MsgGridSpacingUpdateC2S.ID to { MsgGridSpacingUpdateC2S.deserialize(it) },
+        MsgLogisticsRefreshC2S.ID to { MsgLogisticsRefreshC2S.deserialize(it) },
+        MsgLogisticsOrderC2S.ID to { MsgLogisticsOrderC2S.deserialize(it) },
+        pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S.ID to {
+            pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S.deserialize(it)
+        },
     )
 
     // S2C 白名单：客户端只解码这些下行类型
@@ -77,6 +88,10 @@ object HexSpoonNeoForgePacketHandler {
         MsgSplicingTableNewDataS2C.ID to { MsgSplicingTableNewDataS2C.deserialize(it) },
         MsgPullClipboardS2C.ID to { MsgPullClipboardS2C.deserialize(it) },
         MsgCassetteSyncS2C.ID to { MsgCassetteSyncS2C.deserialize(it) },
+        dev.hexspoon.network.MsgSanitySyncS2C.ID to { dev.hexspoon.network.MsgSanitySyncS2C.deserialize(it) },
+        dev.hexspoon.network.MsgClairvoyanceS2C.ID to { dev.hexspoon.network.MsgClairvoyanceS2C.deserialize(it) },
+        MsgLogisticsOpenS2C.ID to { MsgLogisticsOpenS2C.deserialize(it) },
+        MsgLogisticsStockS2C.ID to { MsgLogisticsStockS2C.deserialize(it) },
     )
 
     fun init(modBus: IEventBus) {
@@ -118,6 +133,11 @@ object HexSpoonNeoForgePacketHandler {
                 }
                 is MsgCassetteRemoveC2S -> MsgCassetteRemoveC2S.handle(player, msg)
                 is MsgCassetteSyncRequestC2S -> MsgCassetteSyncRequestC2S.handle(player)
+                is MsgGridSpacingUpdateC2S -> MsgGridSpacingUpdateC2S.handle(player, msg)
+                is MsgLogisticsRefreshC2S -> MsgLogisticsRefreshC2S.handle(player, msg)
+                is MsgLogisticsOrderC2S -> MsgLogisticsOrderC2S.handle(player, msg)
+                is pub.pigeon.yggdyy.hexcreating.network.MsgBossPonderFinaleC2S ->
+                    pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossSummon.handlePonderFinale(player)
             }
         }
     }
@@ -148,6 +168,10 @@ object HexSpoonNeoForgePacketHandler {
             is MsgSplicingTableNewDataS2C -> MsgSplicingTableNewDataS2C.handle(msg)
             is MsgPullClipboardS2C -> MsgPullClipboardS2C.handle(msg)
             is MsgCassetteSyncS2C -> MsgCassetteSyncS2C.handle(msg)
+            is dev.hexspoon.network.MsgSanitySyncS2C -> dev.hexspoon.network.MsgSanitySyncS2C.handle(msg)
+            is dev.hexspoon.network.MsgClairvoyanceS2C -> dev.hexspoon.network.MsgClairvoyanceS2C.handle(msg)
+            is MsgLogisticsOpenS2C -> MsgLogisticsOpenS2C.handle(msg)
+            is MsgLogisticsStockS2C -> MsgLogisticsStockS2C.handle(msg)
         }
     }
 

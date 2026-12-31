@@ -2,6 +2,7 @@ package dev.hexspoon.api
 
 import at.petrak.hexcasting.api.misc.MediaConstants
 import dev.drtheo.spellwheel.config.SpellWheelConfig
+import dev.hexspoon.config.SanityServerConfig
 import net.minecraft.resources.Identifier
 
 /**
@@ -62,6 +63,9 @@ object HexSpoonConfig {
     )
 
     interface ServerAccess {
+        /** 理智值系统服务端配置（位于 server.json 的 sanity 节点）。 */
+        fun sanity(): SanityServerConfig = SanityServerConfig()
+
         fun maxCassettes(): Int = DEFAULT_MAX_CASSETTES
 
         fun personalMediaPool(): Boolean = DEFAULT_PERSONAL_MEDIA_POOL
@@ -93,11 +97,6 @@ object HexSpoonConfig {
     }
 
     interface ClientAccess {
-        fun gridSpacing(): Double = DEFAULT_GRID_SPACING
-
-        /** 拥有可写配置文件的实现应持久化该值；只读实现可忽略。 */
-        fun setGridSpacing(spacing: Double) {}
-
         fun patternAutocompleteCount(): Int = DEFAULT_PATTERN_AUTOCOMPLETE_COUNT
         fun showPatternDocsInAutocomplete(): Boolean = DEFAULT_SHOW_PATTERN_DOCS_IN_AUTOCOMPLETE
 

@@ -88,6 +88,16 @@ public final class HexCreatingBlocks {
         p -> new pub.pigeon.yggdyy.hexcreating.fluids.HexCreatingFluids.MediaLiquidBlock(p),
         BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.WATER));
 
+    // 思维失调 Boss 的专用展示模型方块：只给 BlockDisplay 使用，不生成物品、不进创造栏。
+    public static final Block OVER_THINKING_CORE = block("overthinking_core",
+        OverThinkingCoreBlock::new,
+        BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_PURPLE)
+            .sound(SoundType.AMETHYST)
+            .strength(2f)
+            .noOcclusion()
+            .noLootTable());
+
     private HexCreatingBlocks() {
     }
 

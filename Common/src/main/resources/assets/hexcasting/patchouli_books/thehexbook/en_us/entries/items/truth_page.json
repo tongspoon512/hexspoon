@@ -1,0 +1,30 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "name": "hexcreating.page.truth_page.title",
+  "icon": "hexcreating:truth_page",
+  "category": "hexcasting:items",
+  "advancement": "hexcasting:enlightenment",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.1"
+    }
+  ]
+}

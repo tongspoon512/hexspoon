@@ -1,0 +1,90 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "hexcreating:block/boss/flesh",
+    "skin": "hexcreating:block/boss/flesh",
+    "eye": "hexcreating:block/boss/eye",
+    "rift": "hexcreating:block/boss/rift",
+    "sinew": "hexcreating:block/boss/sinew",
+    "rune": "hexcreating:block/boss/rune"
+  },
+  "elements": [
+    {
+      "from": [
+        9.56,
+        20.45,
+        15.3
+      ],
+      "to": [
+        12.360000000000001,
+        23.25,
+        17.75
+      ],
+      "faces": {
+        "north": {
+          "texture": "#skin",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#eye",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#skin",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#eye",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#skin",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#skin",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      },
+      "rotation": {
+        "origin": [
+          10.96,
+          21.85,
+          16.35
+        ],
+        "axis": "z",
+        "angle": 22.5
+      }
+    }
+  ]
+}

@@ -21,5 +21,7 @@ public final class HexCreatingClientCompat {
         }
         HexCreatingPonder.register();
         HexCreatingClientRegistration.register();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+            .register(client -> HexCreatingBossPonderClient.tick(client));
     }
 }

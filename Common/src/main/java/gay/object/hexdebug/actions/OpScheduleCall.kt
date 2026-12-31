@@ -161,6 +161,10 @@ object OpScheduleCall : ConstMediaAction {
         }
 
         taskPool.queue.addLast(Task(delay + tickThisExec, env, code, action))
+        // 只有真正被推迟（delay > 0）的思维挂账才产生理智消耗；仅限玩家直接施法环境
+        if (env is at.petrak.hexcasting.api.casting.eval.env.PlayerBasedCastEnv) {
+            env.getCaster()?.let { dev.hexspoon.sanity.SanityManager.onMindEnvSchedule(it) }
+        }
         return listOf()
     }
 

@@ -5,10 +5,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlocks;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBoss;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossEntities;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossItems;
 import pub.pigeon.yggdyy.hexcreating.items.HexCreatingItems;
 
 import java.util.LinkedHashMap;
@@ -40,8 +44,13 @@ public final class HexCreatingRegistration {
             if (block == HexCreatingBlocks.IOTA_WIRE_CONNECTOR) {
                 return;
             }
+            // Boss 的展示模型方块不生成 BlockItem。
+            if (block == HexCreatingBlocks.OVER_THINKING_CORE) {
+                return;
+            }
             BLOCK_ITEMS.put(id, new BlockItem(block,
-                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
+                    .useBlockDescriptionPrefix()));
         });
     }
 
@@ -51,6 +60,11 @@ public final class HexCreatingRegistration {
 
     public static void registerItems(BiConsumer<Item, Identifier> r) {
         HexCreatingItems.registerItems(r);
+        HexCreatingBossItems.registerItems(r);
+    }
+
+    public static void registerEntityTypes(BiConsumer<EntityType<?>, Identifier> r) {
+        HexCreatingBossEntities.registerEntityTypes(r);
     }
 
     public static void registerBlockEntities(BiConsumer<BlockEntityType<?>, Identifier> r) {
@@ -70,6 +84,7 @@ public final class HexCreatingRegistration {
     public static void addCreativeTab(net.minecraft.world.item.CreativeModeTab.Output output) {
         BLOCK_ITEMS.values().forEach(output::accept);
         HexCreatingItems.all().values().forEach(output::accept);
+        output.accept(HexCreatingBossItems.TRUTH_PAGE);
     }
 
     public static void init() {
@@ -78,8 +93,10 @@ public final class HexCreatingRegistration {
             return;
         }
         initialized = true;
+        HexCreatingBoss.setEnabled(true);
         // Create-specific wiring is installed here; this method runs only with Create present.
         HexCreatingCreateIntegration.init();
+        pub.pigeon.yggdyy.hexcreating.cast.LogisticsCompat.INSTANCE.register();
     }
 
     private static ResourceKey<Item> itemKey(String name) {

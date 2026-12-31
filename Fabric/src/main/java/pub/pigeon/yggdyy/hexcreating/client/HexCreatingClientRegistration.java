@@ -2,11 +2,13 @@ package pub.pigeon.yggdyy.hexcreating.client;
 
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.world.level.material.Fluid;
 import pub.pigeon.yggdyy.hexcreating.HexCreatingCompat;
 import pub.pigeon.yggdyy.hexcreating.blocks.HexCreatingBlockEntities;
+import pub.pigeon.yggdyy.hexcreating.boss.HexCreatingBossEntities;
 import pub.pigeon.yggdyy.hexcreating.client.render.BoardRenderer;
 import pub.pigeon.yggdyy.hexcreating.fluids.HexCreatingFluids;
 
@@ -26,6 +28,10 @@ public final class HexCreatingClientRegistration {
         BlockEntityRendererRegistry.register(HexCreatingBlockEntities.BOARD, BoardRenderer::new);
         BlockEntityRendererRegistry.register(HexCreatingBlockEntities.IOTA_WIRE_CONNECTOR,
             pub.pigeon.yggdyy.hexcreating.client.render.IotaWireConnectorRenderer::new);
+        EntityRendererRegistry.register(HexCreatingBossEntities.OVERTHINKING,
+            HexCreatingBossRenderer::new);
+        EntityRendererRegistry.register(HexCreatingBossEntities.OVERTHINKING_PART,
+            HexCreatingBossPartRenderer::new);
 
         registerScryingLens();
     }

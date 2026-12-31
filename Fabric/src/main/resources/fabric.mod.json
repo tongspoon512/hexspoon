@@ -45,7 +45,10 @@
   "custom": {
     "cardinal-components": [
       "hexcassettes:cassettes",
-      "moreiotas:chat_prefix_holder"
+      "moreiotas:chat_prefix_holder",
+      "hexspoon:grid_spacing",
+      "hexspoon:sanity",
+      "hexspoon:logistics_binding"
     ]
   },
   "depends": {

@@ -1,6 +1,10 @@
 package dev.hexspoon.client.gui
 
-import dev.hexspoon.api.HexSpoonConfig
+import dev.hexspoon.api.HexSpoonNetworking
+import dev.hexspoon.attributes.HexSpoonAttributes
+import dev.hexspoon.grid.GridSpacingState
+import dev.hexspoon.network.MsgGridSpacingUpdateC2S
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.MouseButtonEvent
@@ -9,11 +13,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 探知透镜组的界面：调节咒术网格的点间距，并把结果写回客户端配置。
+ * 探知透镜组的界面：调节玩家个人的咒术网格点间距（原版属性 hexspoon:grid_spacing）。
  */
 class GridSpacingScreen : Screen(Component.translatable("gui.hexspoon.grid_spacing.title")) {
 
-    private var spacing = HexSpoonConfig.client().gridSpacing() ?: MIN_SPACING
+    private var spacing = currentSpacing()
     private var dirty = false
     private var dragging = false
 
@@ -34,9 +38,15 @@ class GridSpacingScreen : Screen(Component.translatable("gui.hexspoon.grid_spaci
         super.init()
         ox = (width - PANEL_W) / 2
         oy = (height - PANEL_H) / 2
-        spacing = (HexSpoonConfig.client().gridSpacing() ?: MIN_SPACING).coerceIn(MIN_SPACING, MAX_SPACING)
+        spacing = currentSpacing()
         dirty = false
         dragging = false
+    }
+
+    private fun currentSpacing(): Double {
+        val player = Minecraft.getInstance().player ?: return GridSpacingState.DEFAULT
+        val v = player.getAttributeValue(HexSpoonAttributes.holder(HexSpoonAttributes.GRID_SPACING))
+        return if (v.isFinite()) v.coerceIn(MIN_SPACING, MAX_SPACING) else GridSpacingState.DEFAULT
     }
 
     // ---------------------------------------------------------------- rendering
@@ -130,7 +140,11 @@ class GridSpacingScreen : Screen(Component.translatable("gui.hexspoon.grid_spaci
 
     private fun commit() {
         if (!dirty) return
-        HexSpoonConfig.client().setGridSpacing(spacing)
+        val clamped = spacing.coerceIn(MIN_SPACING, MAX_SPACING)
+        Minecraft.getInstance().player?.let { player ->
+            player.getAttribute(HexSpoonAttributes.holder(HexSpoonAttributes.GRID_SPACING))?.setBaseValue(clamped)
+        }
+        HexSpoonNetworking.sendToServer(MsgGridSpacingUpdateC2S(clamped))
         dirty = false
     }
 

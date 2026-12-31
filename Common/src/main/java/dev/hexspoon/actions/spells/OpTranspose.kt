@@ -15,6 +15,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.ProblemReporter
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Relative
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
@@ -25,9 +26,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * 移形换位：交换两个长/宽/高一致的地之领域内的方块与实体（不包括玩家）。
+ * 移形换位：交换两个长/宽/高一致的地之领域内的方块与实体（包括玩家）。
  *
- * 基础消耗 4 紫水晶粉，体积每超出 1 格额外增加 0.1 紫水晶粉。
+ * 基础消耗 4 紫水晶粉，体积每超出 1 格额外增加 0.1 紫水晶粉；任一领域内存在玩家时额外增加 10 紫水晶粉。
  */
 object OpTranspose : SpellAction {
     override val argc = 2
@@ -63,8 +64,11 @@ object OpTranspose : SpellAction {
             }
         }
 
+        val hasPlayer = level.getEntitiesOfClass(Player::class.java, a.box()).isNotEmpty() ||
+            level.getEntitiesOfClass(Player::class.java, b.box()).isNotEmpty()
         val cost = 4L * MediaConstants.DUST_UNIT +
-            (a.volume - 1).toLong() * MediaConstants.DUST_UNIT / 10L
+            (a.volume - 1).toLong() * MediaConstants.DUST_UNIT / 10L +
+            (if (hasPlayer) 10L * MediaConstants.DUST_UNIT else 0L)
         return SpellAction.Result(
             Spell(level, a, b),
             cost,
@@ -96,6 +100,13 @@ object OpTranspose : SpellAction {
 
         fun pos(x: Int, y: Int, z: Int): BlockPos =
             BlockPos(this.minX + x, this.minY + y, this.minZ + z)
+
+        fun box(): AABB = AABB(
+            this.minX.toDouble(), this.minY.toDouble(), this.minZ.toDouble(),
+            (this.minX + this.sizeX).toDouble(),
+            (this.minY + this.sizeY).toDouble(),
+            (this.minZ + this.sizeZ).toDouble(),
+        )
 
         fun overlaps(other: Bounds): Boolean =
             this.minX < other.minX + other.sizeX && other.minX < this.minX + this.sizeX &&
@@ -198,27 +209,31 @@ object OpTranspose : SpellAction {
             blockEntity.setChanged()
         }
 
-        private fun boxOf(bounds: Bounds): AABB = AABB(
-            bounds.minX.toDouble(), bounds.minY.toDouble(), bounds.minZ.toDouble(),
-            (bounds.minX + bounds.sizeX).toDouble(),
-            (bounds.minY + bounds.sizeY).toDouble(),
-            (bounds.minZ + bounds.sizeZ).toDouble(),
-        )
-
         private fun swapEntities() {
             val movesA = this.level
-                .getEntitiesOfClass(Entity::class.java, this.boxOf(this.a)) { it !is Player }
+                .getEntitiesOfClass(Entity::class.java, this.a.box())
                 .map { it to it.position().subtract(this.a.center) }
             val movesB = this.level
-                .getEntitiesOfClass(Entity::class.java, this.boxOf(this.b)) { it !is Player }
+                .getEntitiesOfClass(Entity::class.java, this.b.box())
                 .map { it to it.position().subtract(this.b.center) }
 
             for ((entity, offset) in movesA) {
-                val target = this.b.center.add(offset)
-                entity.teleportTo(target.x, target.y, target.z)
+                this.moveEntity(entity, this.b.center.add(offset))
             }
             for ((entity, offset) in movesB) {
-                val target = this.a.center.add(offset)
+                this.moveEntity(entity, this.a.center.add(offset))
+            }
+        }
+
+        private fun moveEntity(entity: Entity, target: Vec3) {
+            if (entity is Player) {
+                // 玩家走 TeleportTransition 以同步客户端位置，DELTA 标志保留当前速度
+                entity.teleportTo(
+                    this.level, target.x, target.y, target.z,
+                    setOf(Relative.DELTA_X, Relative.DELTA_Y, Relative.DELTA_Z),
+                    0.0f, 0.0f, false,
+                )
+            } else {
                 entity.teleportTo(target.x, target.y, target.z)
             }
         }

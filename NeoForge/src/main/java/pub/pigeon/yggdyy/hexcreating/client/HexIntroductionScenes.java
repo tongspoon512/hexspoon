@@ -17,6 +17,7 @@ import net.createmod.ponder.api.client.scene.SceneBuildingUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.ItemStack;
@@ -37,11 +38,12 @@ public final class HexIntroductionScenes {
     }
 
     public static void hexcasting(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("hexcasting_introduction", "The Overall Introduction to Hexcasting");
+        scene.title("hexcasting_introduction", HexPonderUtils.tr("hexcasting_introduction", "header"));
         scene.configureBasePlate(0, 0, 5);
 
         scene.world().showSection(util.select().layer(0), Direction.UP);
-        scene.world().showSection(util.select().layer(1), Direction.DOWN);
+        // 只展示展台所在区域，避免把结构里用来撑大 bounds 的角落支撑块一起显示出来。
+        scene.world().showSection(util.select().fromTo(1, 1, 1, 3, 1, 3), Direction.DOWN);
 
         BlockPos staffBase = util.grid().at(2, 1, 2);
         BlockPos amethystBase = util.grid().at(1, 1, 1);
@@ -54,57 +56,71 @@ public final class HexIntroductionScenes {
         ItemStack scroll = new ItemStack(HexItems.SCROLL_LARGE);
         ItemStack focus = new ItemStack(HexItems.FOCUS);
 
-        scene.world().createItemEntity(amethystBase.above().getCenter(), Vec3.ZERO, amethyst);
+        // createItemEntity 不关闭重力且不禁拾取，掉落物会穿过展台或掉到底板下；改为无重力悬浮展示。
+        createFloatingItem(scene, amethystBase, amethyst);
         scene.overlay().showText(100)
             .attachKeyFrame()
-            .text("Hexcasting is a magical mod where you are allowed to use amethyst as media, ")
+            .text(HexPonderUtils.tr("hexcasting_introduction", "text_1"))
             .pointAt(util.vector().blockSurface(amethystBase, Direction.UP))
             .placeNearTarget();
         scene.idle(110);
 
-        scene.world().createItemEntity(staffBase.above().getCenter(), Vec3.ZERO, staff);
+        createFloatingItem(scene, staffBase, staff);
         scene.overlay().showText(40)
             .attachKeyFrame()
-            .text("and use a staff to...")
+            .text(HexPonderUtils.tr("hexcasting_introduction", "text_2"))
             .pointAt(util.vector().blockSurface(staffBase, Direction.UP))
             .placeNearTarget();
         scene.idle(50);
 
-        scene.world().createItemEntity(scrollBase.above().getCenter(), Vec3.ZERO, scroll);
-        scene.world().createItemEntity(lensBase.above().getCenter(), Vec3.ZERO, lens);
+        createFloatingItem(scene, scrollBase, scroll);
+        createFloatingItem(scene, lensBase, lens);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("draw many patterns on a hexagonal dots field, ")
+            .text(HexPonderUtils.tr("hexcasting_introduction", "text_3"))
             .pointAt(util.vector().blockSurface(lensBase, Direction.UP))
             .placeNearTarget();
         scene.idle(70);
 
-        scene.world().createItemEntity(focusBase.above().getCenter(), Vec3.ZERO, focus);
+        createFloatingItem(scene, focusBase, focus);
         scene.overlay().showText(110)
             .attachKeyFrame()
-            .text("to get, calculate and use the information (Iotas) in your information storage (Stack) to cast powerful spells.")
+            .text(HexPonderUtils.tr("hexcasting_introduction", "text_4"))
             .pointAt(util.vector().blockSurface(focusBase, Direction.UP))
             .placeNearTarget();
         scene.idle(120);
     }
 
+    private static void createFloatingItem(SceneBuilder scene, BlockPos base, ItemStack stack) {
+        double x = base.getX() + 0.5;
+        double y = base.getY() + 1.15;
+        double z = base.getZ() + 0.5;
+        scene.world().createEntity(world -> {
+            ItemEntity item = new ItemEntity(world, x, y, z, stack);
+            item.setNoGravity(true);
+            item.setInvulnerable(true);
+            item.setDeltaMovement(Vec3.ZERO);
+            return item;
+        });
+    }
+
     public static void basicIotaEntity(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("basic_iota_entity", "Basic Iotas - Entity");
+        scene.title("basic_iota_entity", HexPonderUtils.tr("basic_iota_entity", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.world().showSection(util.select().layer(0), Direction.UP);
 
         scene.overlay().showText(60)
-            .text("The information needed to cast spells in HexCasting is called iota.")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_1"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(80)
-            .text("Iotas have many types, and the most basic four are Entity Iota, Number Iota, Vector Iota and Boolean Iota")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_2"))
             .attachKeyFrame();
         scene.idle(80);
 
-        Vec3 boatPos = util.grid().at(0, 1, 0).getCenter();
-        Vec3 villagerPos = util.grid().at(0, 1, 3).getCenter();
-        Vec3 itemPos = util.grid().at(3, 1, 0).getCenter();
+        Vec3 boatPos = util.grid().at(0, 1, 0).getBottomCenter();
+        Vec3 villagerPos = util.grid().at(0, 1, 3).getBottomCenter();
+        Vec3 itemPos = util.grid().at(3, 1, 0).getBottomCenter();
         scene.world().createEntity(world -> {
             Boat boat = new Boat(EntityType.OAK_BOAT, world, () -> Items.OAK_BOAT);
             boat.setPos(boatPos);
@@ -118,40 +134,42 @@ public final class HexIntroductionScenes {
         scene.world().createItemEntity(itemPos, Vec3.ZERO, new ItemStack(Items.AMETHYST_BLOCK));
         scene.idle(20);
 
-        scene.overlay().showText(60).text("The iota of entity represents a entity in the world.");
+        scene.overlay().showText(60).text(HexPonderUtils.tr("basic_iota_entity", "text_3"));
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("You need this type iota to show what is a spell's target.")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_4"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
             .pointAt(boatPos)
-            .text("It can be a boat, a minecraft, or other entities like them")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_5"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
             .pointAt(villagerPos)
-            .text("also living entities like villagers and zombies")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_6"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
             .pointAt(itemPos)
-            .text("Since item drops are also entities, Entity Iota can represent a drop of item")
+            .text(HexPonderUtils.tr("basic_iota_entity", "text_7"))
             .attachKeyFrame();
         scene.idle(60);
     }
 
     public static void basicIotaNumber(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("basic_iota_number", "Basic Iotas - Number");
+        scene.title("basic_iota_number", HexPonderUtils.tr("basic_iota_number", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.world().showSection(util.select().layer(0), Direction.UP);
         BlockPos iotaPos = util.grid().at(4, 1, 4);
 
         scene.overlay().showText(60)
-            .text("Number Iota represents a number (precisely a float number)")
+            .text(HexPonderUtils.tr("basic_iota_number", "text_1"))
             .attachKeyFrame();
         scene.idle(65);
-        scene.overlay().showText(130).text("For example...").attachKeyFrame();
+        scene.overlay().showText(130)
+            .text(HexPonderUtils.tr("basic_iota_number", "text_2"))
+            .attachKeyFrame();
         scene.idle(10);
 
         HexPonderUtils.IotaDisplay iotaDisplay1 = new HexPonderUtils.IotaDisplay(scene, util, new DoubleIota(1));
@@ -173,7 +191,7 @@ public final class HexIntroductionScenes {
     }
 
     public static void basicIotaVector(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("basic_iota_vector", "Basic Iota - Vector");
+        scene.title("basic_iota_vector", HexPonderUtils.tr("basic_iota_vector", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.world().showSection(util.select().layer(0), Direction.UP);
         BlockPos iotaPos = util.grid().at(2, 1, 2);
@@ -181,25 +199,27 @@ public final class HexIntroductionScenes {
             new HexPonderUtils.IotaDisplay(scene, util, new Vec3Iota(new Vec3(11, 45, 14)));
         iotaDisplay.setPos(iotaPos);
 
-        scene.overlay().showText(60).text("Vector Iota represents a 3D vector.").attachKeyFrame();
+        scene.overlay().showText(60)
+            .text(HexPonderUtils.tr("basic_iota_vector", "text_1"))
+            .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("It is usually shown in the form of (x, y, z)")
+            .text(HexPonderUtils.tr("basic_iota_vector", "text_2"))
             .attachKeyFrame();
         iotaDisplay.showIota(190);
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("It is used to declare the position or direction (and so on) needed for spells.")
+            .text(HexPonderUtils.tr("basic_iota_vector", "text_3"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("If you don't know what is a vector, the Thought Key - Vector may help you")
+            .text(HexPonderUtils.tr("basic_iota_vector", "text_4"))
             .attachKeyFrame();
         scene.idle(60);
     }
 
     public static void baseIotaBool(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("basic_iota_bool", "Basic Iota - Boolean");
+        scene.title("basic_iota_bool", HexPonderUtils.tr("basic_iota_bool", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.world().showSection(util.select().layer(0), Direction.UP);
         BlockPos iotaPos = util.grid().at(1, 1, 2);
@@ -212,11 +232,11 @@ public final class HexIntroductionScenes {
         BlockPos lightPos = util.grid().at(3, 1, 2);
 
         scene.overlay().showText(60)
-            .text("Boolean Iota represents a state of True or False")
+            .text(HexPonderUtils.tr("basic_iota_bool", "text_1"))
             .attachKeyFrame();
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("It is used to presents whether a conclusion is right or wrong")
+            .text(HexPonderUtils.tr("basic_iota_bool", "text_2"))
             .attachKeyFrame();
         scene.idle(65);
 
@@ -224,7 +244,7 @@ public final class HexIntroductionScenes {
             Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, false), false);
         scene.world().showSection(util.select().position(lightPos), Direction.DOWN);
         scene.overlay().showText(60)
-            .text("Now the conclution of [This lamp is on] is wrong (False)")
+            .text(HexPonderUtils.tr("basic_iota_bool", "text_3"))
             .attachKeyFrame()
             .pointAt(util.vector().blockSurface(lightPos, Direction.UP))
             .placeNearTarget();
@@ -235,7 +255,7 @@ public final class HexIntroductionScenes {
         scene.world().setBlock(lightPos,
             Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true), false);
         scene.overlay().showText(60)
-            .text("But now the conclution of [This lamp is on] is right (True)")
+            .text(HexPonderUtils.tr("basic_iota_bool", "text_4"))
             .attachKeyFrame()
             .pointAt(util.vector().blockSurface(lightPos, Direction.UP))
             .placeNearTarget();
@@ -244,177 +264,183 @@ public final class HexIntroductionScenes {
     }
 
     public static void vector(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("vector", "The most important iota - Vector");
+        scene.title("vector", HexPonderUtils.tr("vector", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.world().showSection(util.select().layer(0), Direction.UP);
 
-        scene.overlay().showText(50).text("You might don't know what is vector").attachKeyFrame();
+        // 底板占 y=0..1，地面高度为 y=1；坐标系整体抬高 1 格，避免轴线埋在底板方块里。
+        scene.overlay().showText(50)
+            .text(HexPonderUtils.tr("vector", "text_1"))
+            .attachKeyFrame();
         scene.idle(55);
         scene.overlay().showText(70)
-            .text("But you must know we can use a coordinate (x, y, z) to show a position in the world");
+            .text(HexPonderUtils.tr("vector", "text_2"));
         scene.idle(75);
 
         HexPonderUtils.ArrowDisplay xAxis = new HexPonderUtils.ArrowDisplay(scene);
         HexPonderUtils.ArrowDisplay yAxis = new HexPonderUtils.ArrowDisplay(scene);
         HexPonderUtils.ArrowDisplay zAxis = new HexPonderUtils.ArrowDisplay(scene);
-        xAxis.start(new Vec3(0.1, 0, 0)).end(new Vec3(6, 0, 0)).color(PonderPalette.RED, PonderPalette.RED).size(0.5);
-        yAxis.start(new Vec3(0, 0.1, 0)).end(new Vec3(0, 6, 0)).color(PonderPalette.GREEN, PonderPalette.GREEN).size(0.5);
-        zAxis.start(new Vec3(0, 0, 0.1)).end(new Vec3(0, 0, 6)).color(PonderPalette.BLUE, PonderPalette.BLUE).size(0.5);
+        xAxis.start(new Vec3(0.1, 1, 0)).end(new Vec3(6, 1, 0)).color(PonderPalette.RED, PonderPalette.RED).size(0.5);
+        yAxis.start(new Vec3(0, 1.1, 0)).end(new Vec3(0, 7, 0)).color(PonderPalette.GREEN, PonderPalette.GREEN).size(0.5);
+        zAxis.start(new Vec3(0, 1, 0.1)).end(new Vec3(0, 1, 6)).color(PonderPalette.BLUE, PonderPalette.BLUE).size(0.5);
         scene.overlay().showText(40)
             .attachKeyFrame()
-            .text("This is origin point")
-            .pointAt(new Vec3(0, 0, 0))
+            .text(HexPonderUtils.tr("vector", "text_3"))
+            .pointAt(new Vec3(0, 1, 0))
             .placeNearTarget();
         scene.idle(45);
         xAxis.show(A_LONG_TIME);
         scene.overlay().showText(40)
-            .text("This is x axis")
-            .pointAt(new Vec3(6, 0, 0))
+            .text(HexPonderUtils.tr("vector", "text_4"))
+            .pointAt(new Vec3(6, 1, 0))
             .placeNearTarget();
         scene.idle(45);
         yAxis.show(A_LONG_TIME);
         scene.overlay().showText(40)
-            .text("This is y axis")
-            .pointAt(new Vec3(0, 6, 0))
+            .text(HexPonderUtils.tr("vector", "text_5"))
+            .pointAt(new Vec3(0, 7, 0))
             .placeNearTarget();
         scene.idle(45);
         zAxis.show(A_LONG_TIME);
         scene.overlay().showText(40)
-            .text("This is z axis")
-            .pointAt(new Vec3(0, 0, 6))
+            .text(HexPonderUtils.tr("vector", "text_6"))
+            .pointAt(new Vec3(0, 1, 6))
             .placeNearTarget();
         scene.idle(50);
 
         scene.overlay().showText(50)
             .attachKeyFrame()
-            .text("So now we can represent point by the axis");
+            .text(HexPonderUtils.tr("vector", "text_7"));
         scene.idle(55);
-        scene.overlay().showText(360).text("For example, point (2, 3, 1)...");
+        scene.overlay().showText(360).text(HexPonderUtils.tr("vector", "text_8"));
         scene.idle(40);
         scene.overlay().showText(50)
             .attachKeyFrame()
-            .text("We start from the origin point...")
-            .pointAt(Vec3.ZERO)
+            .text(HexPonderUtils.tr("vector", "text_9"))
+            .pointAt(new Vec3(0, 1, 0))
             .placeNearTarget();
         scene.idle(55);
         scene.overlay().showText(50)
-            .text("then move in the direction of x Axis for 2 blocks...")
-            .pointAt(new Vec3(2, 0, 0))
+            .text(HexPonderUtils.tr("vector", "text_10"))
+            .pointAt(new Vec3(2, 1, 0))
             .placeNearTarget();
         scene.idle(55);
         scene.overlay().showText(50)
-            .text("next move in the direction of y Axis for 3 blocks...")
-            .pointAt(new Vec3(2, 3, 0))
+            .text(HexPonderUtils.tr("vector", "text_11"))
+            .pointAt(new Vec3(2, 4, 0))
             .placeNearTarget();
-        scene.overlay().showLine(PonderPalette.GREEN, new Vec3(2, 0, 0), new Vec3(2, 3, 0), 110);
+        scene.overlay().showLine(PonderPalette.GREEN, new Vec3(2, 1, 0), new Vec3(2, 4, 0), 110);
         scene.idle(55);
         scene.overlay().showText(50)
-            .text("finally move in the direction of z Axis for 1 block...")
-            .pointAt(new Vec3(2, 3, 1))
+            .text(HexPonderUtils.tr("vector", "text_12"))
+            .pointAt(new Vec3(2, 4, 1))
             .placeNearTarget();
-        scene.overlay().showLine(PonderPalette.BLUE, new Vec3(2, 3, 0), new Vec3(2, 3, 1), 55);
+        scene.overlay().showLine(PonderPalette.BLUE, new Vec3(2, 4, 0), new Vec3(2, 4, 1), 55);
         scene.idle(55);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("This is the point (2, 3, 1)")
-            .pointAt(new Vec3(2, 3, 1));
+            .text(HexPonderUtils.tr("vector", "text_13"))
+            .pointAt(new Vec3(2, 4, 1));
         scene.idle(65);
 
         scene.overlay().showText(140)
             .attachKeyFrame()
-            .text("So for this point (2, 3, 1)...")
-            .pointAt(new Vec3(2, 3, 1));
+            .text(HexPonderUtils.tr("vector", "text_14"))
+            .pointAt(new Vec3(2, 4, 1));
         scene.idle(45);
         scene.overlay().showText(95)
-            .text("from the origin point...")
-            .pointAt(Vec3.ZERO)
+            .text(HexPonderUtils.tr("vector", "text_15"))
+            .pointAt(new Vec3(0, 1, 0))
             .placeNearTarget();
         scene.idle(20);
         scene.world().hideSection(util.select().layer(0), Direction.DOWN);
         scene.idle(25);
         HexPonderUtils.ArrowDisplay vector1 = new HexPonderUtils.ArrowDisplay(scene);
-        vector1.size(0.25).start(new Vec3(0.05, 0.05, 0.05)).end(new Vec3(2, 3, 1))
+        vector1.size(0.25).start(new Vec3(0.05, 1.05, 0.05)).end(new Vec3(2, 4, 1))
             .color(PonderPalette.SLOW, PonderPalette.SLOW);
         vector1.show(A_LONG_TIME);
         scene.overlay().showText(50)
-            .text("we make an arrow to it")
-            .pointAt(new Vec3(1, 1.5, 0.5))
+            .text(HexPonderUtils.tr("vector", "text_16"))
+            .pointAt(new Vec3(1, 2.5, 0.5))
             .placeNearTarget();
         scene.idle(55);
         scene.overlay().showText(180)
             .attachKeyFrame()
-            .text("This arrow is the vector (2, 3, 1)")
-            .pointAt(new Vec3(2, 3, 1));
+            .text(HexPonderUtils.tr("vector", "text_17"))
+            .pointAt(new Vec3(2, 4, 1));
         scene.idle(30);
         scene.world().showSection(util.select().layer(0), Direction.UP);
         scene.idle(35);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("Obviously, the vector (2, 3, 1) can represents the position of point (2, 3, 1)");
+            .text(HexPonderUtils.tr("vector", "text_18"));
         scene.idle(65);
-        scene.overlay().showText(50).text("as well as the direction of this arrow");
+        scene.overlay().showText(50).text(HexPonderUtils.tr("vector", "text_19"));
         scene.idle(55);
         scene.overlay().showText(60)
-            .text("vector (2, 3, 1) can also show [move from point (0, 0, 0) to (2, 3, 1)]");
+            .text(HexPonderUtils.tr("vector", "text_20"));
         scene.idle(65);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("the arrow's length is called the vector's length or mode")
-            .pointAt(new Vec3(2, 3, 1))
+            .text(HexPonderUtils.tr("vector", "text_21"))
+            .pointAt(new Vec3(2, 4, 1))
             .placeNearTarget();
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("as for vector (2, 3, 1), its length is about 3.74 (sqrt(14))")
-            .pointAt(new Vec3(2, 3, 1))
+            .text(HexPonderUtils.tr("vector", "text_22"))
+            .pointAt(new Vec3(2, 4, 1))
             .placeNearTarget();
         scene.idle(65);
 
+        // (0, -0.5, 2) 的箭头末端会低于地面，先隐藏底板再展示。
+        scene.world().hideSection(util.select().layer(0), Direction.DOWN);
+        scene.idle(15);
         HexPonderUtils.ArrowDisplay vector2 = new HexPonderUtils.ArrowDisplay(scene);
-        vector2.size(0.25).start(new Vec3(0, -0.05, 0.05)).end(new Vec3(0, -0.5, 2))
+        vector2.size(0.25).start(new Vec3(0, 0.95, 0.05)).end(new Vec3(0, 0.5, 2))
             .color(PonderPalette.FAST, PonderPalette.FAST);
         vector2.show(A_LONG_TIME);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("Through the same way, we can get the vector (0, -0.5, 2)")
-            .pointAt(new Vec3(0, -1, 0))
+            .text(HexPonderUtils.tr("vector", "text_23"))
+            .pointAt(new Vec3(0, 0.5, 2))
             .placeNearTarget();
         scene.idle(65);
         scene.overlay().showText(A_LONG_TIME)
             .attachKeyFrame()
-            .text("Just like numbers, vectors can be calculated");
+            .text(HexPonderUtils.tr("vector", "text_24"));
         scene.idle(40);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("A vector can add up another vector with the result of a new vector")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_25"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("(a, b, c) + (x, y, z) = (a + x, b + y, c + z)")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_26"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(65);
         scene.overlay().showText(45)
             .attachKeyFrame()
-            .text("For example, to calculate (2, 3, 1) + (0, -0.5, 2)")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_27"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(50);
         HexPonderUtils.ArrowDisplay vector2_1 = new HexPonderUtils.ArrowDisplay(scene);
-        vector2_1.size(0.25).start(new Vec3(2, 3, 1.05)).end(new Vec3(2, 2.5, 3))
+        vector2_1.size(0.25).start(new Vec3(2, 4, 1.05)).end(new Vec3(2, 3.5, 3))
             .color(PonderPalette.FAST, PonderPalette.FAST);
         HexPonderUtils.ArrowDisplay vector3 = new HexPonderUtils.ArrowDisplay(scene);
-        vector3.size(0.25).start(new Vec3(0, 0, 0)).end(new Vec3(2, 2.5, 3))
+        vector3.size(0.25).start(new Vec3(0, 1, 0)).end(new Vec3(2, 3.5, 3))
             .color(PonderPalette.MEDIUM, PonderPalette.MEDIUM);
         vector2_1.show(A_LONG_TIME);
         scene.overlay().showText(60)
-            .text("We put the tail of (0, -0.5, 2) to the head of (2, 3, 1)")
-            .pointAt(new Vec3(2, 2.75, 2))
+            .text(HexPonderUtils.tr("vector", "text_28"))
+            .pointAt(new Vec3(2, 3.75, 2))
             .placeNearTarget();
         scene.idle(30);
         scene.world().hideSection(util.select().layer(0), Direction.DOWN);
         scene.idle(35);
         vector3.show(A_LONG_TIME);
         scene.overlay().showText(100)
-            .text("Then we get the result (2, 3, 1) + (0, -0.5, 2) = (2 + 0, 3 - 0.5, 1 + 2) = (2, 2.5, 3)")
-            .pointAt(new Vec3(2, 2.5, 3))
+            .text(HexPonderUtils.tr("vector", "text_29"))
+            .pointAt(new Vec3(2, 3.5, 3))
             .placeNearTarget();
         scene.idle(20);
         scene.rotateCameraY(-50);
@@ -425,32 +451,32 @@ public final class HexIntroductionScenes {
         scene.idle(30);
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("A vector can also multiply with a number")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_30"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("the result is a new vector with the same direction and multiplied length as the old one.")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_31"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("that is (x, y, z) * k = (x * k, y * k, z * k)")
-            .pointAt(Vec3.ZERO);
+            .text(HexPonderUtils.tr("vector", "text_32"))
+            .pointAt(new Vec3(0, 1, 0));
         scene.idle(35);
         scene.world().hideSection(util.select().layer(0), Direction.DOWN);
         scene.idle(30);
         HexPonderUtils.ArrowDisplay vector4 = new HexPonderUtils.ArrowDisplay(scene);
-        vector4.size(0.25).start(new Vec3(0.05, 0, 0)).end(new Vec3(1, 1.5, 0.5))
+        vector4.size(0.25).start(new Vec3(0.05, 1, 0)).end(new Vec3(1, 2.5, 0.5))
             .color(PonderPalette.OUTPUT, PonderPalette.OUTPUT);
         vector4.show(A_LONG_TIME);
         scene.overlay().showText(100)
-            .text("For example, this vector (1, 1.5, 0.5), is the result of (2, 3, 1) * 0.5")
-            .pointAt(new Vec3(1, 1.5, 0.5))
+            .text(HexPonderUtils.tr("vector", "text_33"))
+            .pointAt(new Vec3(1, 2.5, 0.5))
             .placeNearTarget();
         scene.idle(105);
     }
 
     public static void stack(SceneBuilder scene, SceneBuildingUtil util) {
-        scene.title("stack", "The Information Storage Space - Stack");
+        scene.title("stack", HexPonderUtils.tr("stack", "header"));
         scene.configureBasePlate(0, 0, 5);
         scene.scaleSceneView(1);
         scene.setSceneOffsetY(-4f);
@@ -469,10 +495,10 @@ public final class HexIntroductionScenes {
 
         scene.overlay().showText(60)
             .attachKeyFrame()
-            .text("The Iotas you get are stored in a place called a stack.");
+            .text(HexPonderUtils.tr("stack", "text_1"));
         scene.idle(65);
         scene.overlay().showText(60)
-            .text("You can think a stack as a pillar of blocks, each block represents a iota.");
+            .text(HexPonderUtils.tr("stack", "text_2"));
         scene.idle(5);
         stack.push(iota1, A_LONG_TIME);
         scene.idle(5);
@@ -492,44 +518,44 @@ public final class HexIntroductionScenes {
         scene.overlay().showText(115)
             .attachKeyFrame()
             .pointAt(stack.tipPos(1))
-            .text("The top one iota is called [the top of the stack] or [the first of the stack top]");
+            .text(HexPonderUtils.tr("stack", "text_3"));
         scene.idle(65);
         scene.overlay().showText(50)
             .pointAt(stack.tipPos(2))
-            .text("Similarly, this iota is called [the second of the stack top]");
+            .text(HexPonderUtils.tr("stack", "text_4"));
         scene.idle(55);
 
         scene.overlay().showText(A_LONG_TIME)
             .attachKeyFrame()
-            .text("When adding iota into the stack, or taking iota out of the stack, you need to follow some rules...");
+            .text(HexPonderUtils.tr("stack", "text_5"));
         scene.idle(30);
         stack.push(iota8, 140);
         scene.idle(10);
         scene.overlay().showText(60)
             .attachKeyFrame()
             .pointAt(stack.tipPos(1))
-            .text("When adding a iota, you should add it to the top.");
+            .text(HexPonderUtils.tr("stack", "text_6"));
         scene.idle(65);
         scene.overlay().showText(40)
             .pointAt(stack.tipPos(2))
-            .text("You can't add it to anywhere else")
+            .text(HexPonderUtils.tr("stack", "text_7"))
             .colored(PonderPalette.RED);
         scene.idle(45);
         scene.overlay().showText(60)
             .attachKeyFrame()
             .pointAt(stack.tipPos(1))
-            .text("When taking out a iota, you can only take the top one");
+            .text(HexPonderUtils.tr("stack", "text_8"));
         scene.idle(20);
         stack.pop();
         scene.idle(45);
         scene.overlay().showText(50)
             .pointAt(stack.tipPos(2))
-            .text("Now you can't take this out")
+            .text(HexPonderUtils.tr("stack", "text_9"))
             .colored(PonderPalette.RED);
         scene.idle(55);
         scene.overlay().showText(50)
             .pointAt(stack.tipPos(1))
-            .text("But this can")
+            .text(HexPonderUtils.tr("stack", "text_10"))
             .colored(PonderPalette.GREEN);
         scene.idle(20);
         stack.pop();

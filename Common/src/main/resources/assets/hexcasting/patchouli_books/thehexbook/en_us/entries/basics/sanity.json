@@ -1,0 +1,34 @@
+{
+  "name": "hexcasting.entry.sanity.title",
+  "category": "hexcasting:basics",
+  "icon": "hexcasting:amethyst_dust",
+  "sortnum": 2,
+  "advancement": "hexcasting:opened_eyes",
+  "read_by_default": false,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.2"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.3"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.4"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.5"
+    }
+  ]
+}

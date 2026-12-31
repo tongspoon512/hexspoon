@@ -4,7 +4,9 @@
   "compatibilityLevel": "JAVA_25",
   "package": "pub.pigeon.yggdyy.hexcreating.mixin",
   "mixins": [
-    "FillingBySpoutMixin"
+    "AnvilMenuMixin",
+    "FillingBySpoutMixin",
+    "OpBrainsweepBossMixin"
   ],
   "injectors": {
     "defaultRequire": 1

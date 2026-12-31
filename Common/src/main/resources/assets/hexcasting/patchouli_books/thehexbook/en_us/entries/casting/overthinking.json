@@ -1,0 +1,95 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "name": "hexcreating.page.overthinking.title",
+  "icon": "hexcreating:anomalous_thought_key",
+  "category": "hexcasting:casting",
+  "advancement": "hexcasting:enlightenment",
+  "sortnum": 91,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.2"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.3"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.4"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.5"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.6"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.7"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.8"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.9"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.10"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.11"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.12"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.13"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.14"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.15"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.16"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.overthinking.17"
+    }
+  ]
+}

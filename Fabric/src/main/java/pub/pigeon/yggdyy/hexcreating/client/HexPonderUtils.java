@@ -12,6 +12,7 @@ import com.zurrtum.create.client.ponder.api.scene.SceneBuilder;
 import com.zurrtum.create.client.ponder.api.scene.SceneBuildingUtil;
 import com.zurrtum.create.client.ponder.foundation.element.TextWindowElement;
 import com.zurrtum.create.client.ponder.foundation.instruction.TextInstruction;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,6 +31,15 @@ public final class HexPonderUtils {
     public static final int A_LONG_TIME = 20 * 60 * 10;
 
     private HexPonderUtils() {
+    }
+
+    /**
+     * 取 Ponder 本地化文本。Create: Adapted 的 Ponder 始终处于 editing mode，
+     * 会直接返回场景里注册的默认字符串而不查语言文件，因此场景文本必须先经过 I18n 解析，
+     * 这样 NeoForge 端也能显示中文（Fabric 端会再按 key 查一次，结果一致）。
+     */
+    public static String tr(String sceneId, String key) {
+        return I18n.get("hexcreating.ponder." + sceneId + "." + key);
     }
 
     private static double[] hexOffset(int index) {

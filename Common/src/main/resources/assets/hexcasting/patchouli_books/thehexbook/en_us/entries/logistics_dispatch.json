@@ -1,0 +1,47 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "name": "hexcreating.page.logistics.title",
+  "icon": "create:stock_link",
+  "category": "hexcasting:patterns",
+  "sortnum": 20,
+  "advancement": "hexcasting:root",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.logistics.0"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexcreating:tune_frequency",
+      "anchor": "hexcreating:tune_frequency",
+      "input": "vector",
+      "output": "",
+      "text": "hexcreating.page.logistics.tune_frequency"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexcreating:dispatch",
+      "anchor": "hexcreating:dispatch",
+      "input": "",
+      "output": "",
+      "text": "hexcreating.page.logistics.dispatch"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.logistics.1"
+    }
+  ]
+}

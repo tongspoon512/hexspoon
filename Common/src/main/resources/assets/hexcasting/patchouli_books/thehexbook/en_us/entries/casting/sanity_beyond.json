@@ -1,0 +1,46 @@
+{
+  "name": "hexcasting.entry.sanity_beyond.title",
+  "category": "hexcasting:casting",
+  "icon": "minecraft:amethyst_shard",
+  "sortnum": 90,
+  "advancement": "hexcasting:enlightenment",
+  "read_by_default": false,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.2"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.3"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.4"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.5"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.6"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.7"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.8"
+    }
+  ]
+}
