@@ -24,6 +24,10 @@
     },
     {
       "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.basic.nightmare_hint"
+    },
+    {
+      "type": "patchouli:text",
       "text": "hexcasting.page.sanity.basic.4"
     },
     {

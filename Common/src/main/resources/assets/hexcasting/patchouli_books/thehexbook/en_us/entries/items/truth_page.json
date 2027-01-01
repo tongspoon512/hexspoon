@@ -25,6 +25,22 @@
     {
       "type": "patchouli:text",
       "text": "hexcreating.page.truth_page.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.imprint"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.attune"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.verses_a"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcreating.page.truth_page.verses_b"
     }
   ]
 }

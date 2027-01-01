@@ -198,6 +198,7 @@ object HexSpoonFabricInitializer : ModInitializer {
                 output.accept(HexSpoonItems.SLOW_RELEASE_SAW)
                 output.accept(HexSpoonItems.SOUL_ELIXIR)
                 output.accept(HexSpoonItems.CALMING_POTION)
+                output.accept(dev.hexspoon.items.HexSpoonCommonItems.DELIRIUM_RESIDUE)
                 output.accept(HexDebugRegistry.SPLICING_TABLE_ITEM)
                 output.accept(HexCassetteItems.CASSETTE)
                 if (pub.pigeon.yggdyy.hexcreating.HexCreatingCompat.isCreateLoaded()) {
@@ -209,6 +210,7 @@ object HexSpoonFabricInitializer : ModInitializer {
 
     private fun initRegistries() {
         HexSpoonItems.registerItems(bind(BuiltInRegistries.ITEM))
+        dev.hexspoon.items.HexSpoonCommonItems.registerItems(bind(BuiltInRegistries.ITEM))
         Registry.register(BuiltInRegistries.ENTITY_TYPE, HexSpoon.id("sanity_nightmare"),
             dev.hexspoon.api.HexSpoonEntities.NIGHTMARE)
         HexSpoonActions.register(bind(IXplatAbstractions.INSTANCE.actionRegistry))

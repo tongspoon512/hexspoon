@@ -2,6 +2,9 @@ package dev.hexspoon.curse;
 
 import at.petrak.hexcasting.api.casting.mishaps.Mishap;
 import dev.hexspoon.HexSpoon;
+import dev.hexspoon.api.HexSpoonConfig;
+import dev.hexspoon.config.SanityServerConfig;
+import dev.hexspoon.sanity.SanityTruthVerse;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -62,11 +65,13 @@ public final class CurseStrikeManager {
 
     private static final class AttackRecord {
         final long tick;
+        final long gameTime;
         float amount;
         float hpLost;
 
-        AttackRecord(long tick) {
+        AttackRecord(long tick, long gameTime) {
             this.tick = tick;
+            this.gameTime = gameTime;
         }
     }
 
@@ -76,6 +81,8 @@ public final class CurseStrikeManager {
     private static final Map<Key, Pending> PENDING = new HashMap<>();
     private static final Map<Key, AttackRecord> ATTACKS = new HashMap<>();
     private static final Map<Integer, Float> PRE_HEALTH = new HashMap<>();
+    /** 黑闪心流结束的游戏刻（overworld gameTime）。 */
+    private static final Map<java.util.UUID, Long> FLOW_UNTIL = new HashMap<>();
 
     private CurseStrikeManager() {
     }
@@ -88,7 +95,11 @@ public final class CurseStrikeManager {
         Key key = new Key(caster.getUUID(), target.getId());
         Pending pending = new Pending(caster, target, currentTick);
         AttackRecord record = ATTACKS.get(key);
-        if (record != null && record.tick == currentTick) {
+        long gameNow = target.level().getGameTime();
+        long window = flowWindowTicks();
+        boolean fresh = record != null && (record.tick == currentTick
+            || (isFlowActive(caster) && record.gameTime >= gameNow - window && record.gameTime <= gameNow));
+        if (record != null && fresh) {
             // 先攻击后施法：原先那次物理伤害不起效（能补则补回已扣血量），合并为黑闪。
             pending.attacked = true;
             pending.attackDamage = record.amount;
@@ -137,7 +148,7 @@ public final class CurseStrikeManager {
         Key key = new Key(caster.getUUID(), target.getId());
         AttackRecord record = ATTACKS.get(key);
         if (record == null || record.tick != currentTick) {
-            record = new AttackRecord(currentTick);
+            record = new AttackRecord(currentTick, target.level().getGameTime());
             ATTACKS.put(key, record);
         }
         record.amount = Math.max(record.amount, amount);
@@ -168,8 +179,10 @@ public final class CurseStrikeManager {
                 resolve(pending);
             }
         }
-        ATTACKS.clear();
+        ATTACKS.entrySet().removeIf(e -> Math.abs(currentTick - e.getValue().tick) > 20);
         PRE_HEALTH.clear();
+        long gameNow = server.overworld().getGameTime();
+        FLOW_UNTIL.entrySet().removeIf(e -> e.getValue() <= gameNow);
         currentTick++;
     }
 
@@ -183,6 +196,9 @@ public final class CurseStrikeManager {
         double damage = blackFlash
             ? Math.min(MAX_BLACK_FLASH_DAMAGE, Math.pow(pending.attackDamage + 5.0, 2.5))
             : NORMAL_DAMAGE;
+        if (blackFlash && SanityTruthVerse.hasVerse(caster, 9)) {
+            damage = Math.min(MAX_BLACK_FLASH_DAMAGE, damage * 1.08);
+        }
 
         if (target.isAlive()) {
             Holder<DamageType> holder = level.registryAccess()
@@ -199,6 +215,7 @@ public final class CurseStrikeManager {
                     } finally {
                         resolvingBlackFlash = false;
                     }
+                    enterFlow(caster, level);
                 }
             } else {
                 target.hurtServer(level, source, (float) damage);
@@ -228,8 +245,77 @@ public final class CurseStrikeManager {
         PENDING.clear();
         ATTACKS.clear();
         PRE_HEALTH.clear();
+        FLOW_UNTIL.clear();
         currentTick = 0L;
         resolvingBlackFlash = false;
+    }
+
+    // ===== 直接近战回调（供覆写 hurtServer 拦截早退的实体使用，如 Boss 与部件） =====
+
+    /**
+     * 不经过 LivingEntity.hurtServer 实现的黑闪近战合并入口。
+     * 命中已登记的待结算咒力打击时并入黑闪并返回 true；否则记录挥击供心流窗口查询并返回 false。
+     */
+    public static boolean handleDirectMelee(LivingEntity logicalTarget, DamageSource source, float amount) {
+        ServerPlayer caster = playerMeleeAttacker(source);
+        if (caster == null || logicalTarget == null) {
+            return false;
+        }
+        Key key = new Key(caster.getUUID(), logicalTarget.getId());
+        Pending pending = PENDING.get(key);
+        if (pending != null && pending.tick == currentTick && pending.target == logicalTarget) {
+            pending.attacked = true;
+            pending.attackDamage = Math.max(pending.attackDamage, amount);
+            return true;
+        }
+        AttackRecord record = ATTACKS.get(key);
+        if (record == null) {
+            record = new AttackRecord(currentTick, logicalTarget.level().getGameTime());
+            ATTACKS.put(key, record);
+        }
+        record.amount = Math.max(record.amount, amount);
+        return false;
+    }
+
+    // ===== 心流状态查询 =====
+
+    public static boolean isFlowActive(ServerPlayer player) {
+        SanityServerConfig cfg = HexSpoonConfig.server().sanity();
+        if (cfg == null || !cfg.getEnabled() || !cfg.getEnableCurseFlow()) {
+            return false;
+        }
+        long now = player.level().getGameTime();
+        return FLOW_UNTIL.getOrDefault(player.getUUID(), 0L) > now;
+    }
+
+    public static double getFlowRemainingSeconds(ServerPlayer player) {
+        if (!isFlowActive(player)) {
+            return 0.0;
+        }
+        long rem = FLOW_UNTIL.getOrDefault(player.getUUID(), 0L) - player.level().getGameTime();
+        return Math.max(0.0, rem / 20.0);
+    }
+
+    private static void enterFlow(ServerPlayer caster, ServerLevel level) {
+        SanityServerConfig cfg = HexSpoonConfig.server().sanity();
+        if (cfg == null || !cfg.getEnabled() || !cfg.getEnableCurseFlow()) {
+            return;
+        }
+        boolean already = isFlowActive(caster);
+        double seconds = cfg.getFlowDurationSeconds()
+            + (SanityTruthVerse.hasVerse(caster, 2) ? 6.0 : 0.0);
+        long end = level.getGameTime() + Math.round(seconds * 20.0);
+        FLOW_UNTIL.put(caster.getUUID(), end);
+        if (!already) {
+            level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1.0f, 1.5f);
+            caster.sendOverlayMessage(Component.translatable("hexspoon.curse_strike.flow_enter"));
+        }
+    }
+
+    private static long flowWindowTicks() {
+        SanityServerConfig cfg = HexSpoonConfig.server().sanity();
+        return cfg != null ? cfg.getFlowWindowTicks() : 5L;
     }
 
     /** 当前是否正处于黑闪伤害结算调用栈内。 */

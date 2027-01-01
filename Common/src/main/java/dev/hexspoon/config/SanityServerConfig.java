@@ -120,7 +120,21 @@ public class SanityServerConfig {
     @ConfigEntry.Gui.Tooltip
     private double nightmareTouchSanityCost = 2.0;
     @ConfigEntry.Gui.Tooltip
-    private double nightmareSpawnCooldownSeconds = 120.0;
+    private double nightmareSpawnCooldownSeconds = 40.0;
+    @ConfigEntry.Gui.Tooltip
+    private double nightmareManifestThreshold = 25.0;
+    @ConfigEntry.Gui.Tooltip
+    private double manifestTouchSanityCost = 8.0;
+    @ConfigEntry.Gui.Tooltip
+    private double heartCalmSanityRestore = 6.0;
+    @ConfigEntry.Gui.Tooltip
+    private double breachNightmareSanityRestore = 8.0;
+    @ConfigEntry.Gui.Tooltip
+    private double manifestKillSanityRestore = 12.0;
+    @ConfigEntry.Gui.Tooltip
+    private boolean nightmareDropResidueEnabled = true;
+    @ConfigEntry.Gui.Tooltip
+    private double nightmareRestoreCapPerMinute = 60.0;
 
     // ===== 二期：精神冲击 =====
     @ConfigEntry.Gui.Tooltip
@@ -134,13 +148,53 @@ public class SanityServerConfig {
     @ConfigEntry.Gui.Tooltip
     private double psychicShockResilienceMultiplier = 0.25;
 
-    // ===== 二期：屏障护盾 =====
+    // ===== 二期：屏障护盾（简易领域） =====
     @ConfigEntry.Gui.Tooltip
     private boolean enableBarrierShield = true;
     @ConfigEntry.Gui.Tooltip
     private double barrierShieldDurationSeconds = 30.0;
     @ConfigEntry.Gui.Tooltip
-    private double barrierShieldDomainDrainMultiplier = 0.5;
+    private double barrierShieldDurability = 30.0;
+    @ConfigEntry.Gui.Tooltip
+    private double barrierShieldDomainDrainReduction = 0.75;
+    @ConfigEntry.Gui.Tooltip
+    private double barrierShieldVoidLockReduction = 0.4;
+    @ConfigEntry.Gui.Tooltip
+    private double barrierShieldVoidHitShieldShare = 0.5;
+
+    // ===== 燃思与反转术式 =====
+    @ConfigEntry.Gui.Tooltip
+    private boolean enableSanityBurn = true;
+    @ConfigEntry.Gui.Tooltip
+    private double burnDustPerSanity = 2.0;
+    @ConfigEntry.Gui.Tooltip
+    private double burnSanityFloor = 16.0;
+    @ConfigEntry.Gui.Tooltip
+    private double reversalMaxConvert = 40.0;
+    @ConfigEntry.Gui.Tooltip
+    private double reversalSanityToHealth = 0.35;
+    @ConfigEntry.Gui.Tooltip
+    private double reversalHealthPerSanity = 0.5;
+
+    // ===== 黑闪心流 =====
+    @ConfigEntry.Gui.Tooltip
+    private boolean enableCurseFlow = true;
+    @ConfigEntry.Gui.Tooltip
+    private double flowDurationSeconds = 20.0;
+    @ConfigEntry.Gui.Tooltip
+    private int flowWindowTicks = 5;
+    @ConfigEntry.Gui.Tooltip
+    private double flowMediaCostMultiplier = 0.85;
+    @ConfigEntry.Gui.Tooltip
+    private double flowSanityRegenMultiplier = 1.5;
+
+    // ===== 真理之册页参悟与词条 =====
+    @ConfigEntry.Gui.Tooltip
+    private boolean enableTruthVerses = true;
+    @ConfigEntry.Gui.Tooltip
+    private double truthSanityBonusPerPage = 2.0;
+    @ConfigEntry.Gui.Tooltip
+    private double truthSanityBonusCap = 30.0;
 
     // ===== 二期：消耗品 =====
     @ConfigEntry.Gui.Tooltip
@@ -258,7 +312,14 @@ public class SanityServerConfig {
         this.fracturedRegenMultiplier = clampFinite(this.fracturedRegenMultiplier, 0.0, 2.0, 0.5);
 
         this.nightmareTouchSanityCost = clampFinite(this.nightmareTouchSanityCost, 0.0, 50.0, 2.0);
-        this.nightmareSpawnCooldownSeconds = clampFinite(this.nightmareSpawnCooldownSeconds, 10.0, 3600.0, 120.0);
+        this.nightmareSpawnCooldownSeconds = clampFinite(this.nightmareSpawnCooldownSeconds, 10.0, 3600.0, 40.0);
+        this.nightmareManifestThreshold = clampFinite(this.nightmareManifestThreshold, 1.0,
+            Math.max(1.0, this.maxValue - 1.0), Math.min(25.0, this.maxValue * 0.25));
+        this.manifestTouchSanityCost = clampFinite(this.manifestTouchSanityCost, 0.0, 50.0, 8.0);
+        this.heartCalmSanityRestore = clampFinite(this.heartCalmSanityRestore, 0.0, 50.0, 6.0);
+        this.breachNightmareSanityRestore = clampFinite(this.breachNightmareSanityRestore, 0.0, 50.0, 8.0);
+        this.manifestKillSanityRestore = clampFinite(this.manifestKillSanityRestore, 0.0, 100.0, 12.0);
+        this.nightmareRestoreCapPerMinute = clampFinite(this.nightmareRestoreCapPerMinute, 0.0, 500.0, 60.0);
 
         this.psychicShockSelfSanityCost = clampFinite(this.psychicShockSelfSanityCost, 0.0, 50.0, 3.0);
         this.psychicShockTargetSanityDamage = clampFinite(this.psychicShockTargetSanityDamage, 0.0, 100.0, 15.0);
@@ -266,7 +327,24 @@ public class SanityServerConfig {
         this.psychicShockResilienceMultiplier = clampFinite(this.psychicShockResilienceMultiplier, 0.0, 1.0, 0.25);
 
         this.barrierShieldDurationSeconds = clampFinite(this.barrierShieldDurationSeconds, 1.0, 600.0, 30.0);
-        this.barrierShieldDomainDrainMultiplier = clampFinite(this.barrierShieldDomainDrainMultiplier, 0.0, 1.0, 0.5);
+        this.barrierShieldDurability = clampFinite(this.barrierShieldDurability, 5.0, 500.0, 30.0);
+        this.barrierShieldDomainDrainReduction = clampFinite(this.barrierShieldDomainDrainReduction, 0.0, 1.0, 0.75);
+        this.barrierShieldVoidLockReduction = clampFinite(this.barrierShieldVoidLockReduction, 0.0, 1.0, 0.4);
+        this.barrierShieldVoidHitShieldShare = clampFinite(this.barrierShieldVoidHitShieldShare, 0.0, 1.0, 0.5);
+
+        this.burnDustPerSanity = clampFinite(this.burnDustPerSanity, 0.2, 20.0, 2.0);
+        this.burnSanityFloor = clampFinite(this.burnSanityFloor, 0.0, 100.0, 16.0);
+        this.reversalMaxConvert = clampFinite(this.reversalMaxConvert, 1.0, 200.0, 40.0);
+        this.reversalSanityToHealth = clampFinite(this.reversalSanityToHealth, 0.05, 5.0, 0.35);
+        this.reversalHealthPerSanity = clampFinite(this.reversalHealthPerSanity, 0.05, 5.0, 0.5);
+
+        this.flowDurationSeconds = clampFinite(this.flowDurationSeconds, 2.0, 120.0, 20.0);
+        this.flowWindowTicks = Math.max(1, Math.min(15, this.flowWindowTicks));
+        this.flowMediaCostMultiplier = clampFinite(this.flowMediaCostMultiplier, 0.1, 1.0, 0.85);
+        this.flowSanityRegenMultiplier = clampFinite(this.flowSanityRegenMultiplier, 0.0, 10.0, 1.5);
+
+        this.truthSanityBonusPerPage = clampFinite(this.truthSanityBonusPerPage, 0.5, 20.0, 2.0);
+        this.truthSanityBonusCap = clampFinite(this.truthSanityBonusCap, 0.0, 200.0, 30.0);
 
         this.soulElixirRestore = clampFinite(this.soulElixirRestore, 0.0, 200.0, 40.0);
         this.soulElixirVulnerabilitySeconds = clampFinite(this.soulElixirVulnerabilitySeconds, 0.0, 3600.0, 120.0);
@@ -329,6 +407,13 @@ public class SanityServerConfig {
     public boolean getEnableNightmares() { return enableNightmares; }
     public double getNightmareTouchSanityCost() { return nightmareTouchSanityCost; }
     public double getNightmareSpawnCooldownSeconds() { return nightmareSpawnCooldownSeconds; }
+    public double getNightmareManifestThreshold() { return nightmareManifestThreshold; }
+    public double getManifestTouchSanityCost() { return manifestTouchSanityCost; }
+    public double getHeartCalmSanityRestore() { return heartCalmSanityRestore; }
+    public double getBreachNightmareSanityRestore() { return breachNightmareSanityRestore; }
+    public double getManifestKillSanityRestore() { return manifestKillSanityRestore; }
+    public boolean getNightmareDropResidueEnabled() { return nightmareDropResidueEnabled; }
+    public double getNightmareRestoreCapPerMinute() { return nightmareRestoreCapPerMinute; }
     public boolean getEnablePsychicShock() { return enablePsychicShock; }
     public double getPsychicShockSelfSanityCost() { return psychicShockSelfSanityCost; }
     public double getPsychicShockTargetSanityDamage() { return psychicShockTargetSanityDamage; }
@@ -336,7 +421,24 @@ public class SanityServerConfig {
     public double getPsychicShockResilienceMultiplier() { return psychicShockResilienceMultiplier; }
     public boolean getEnableBarrierShield() { return enableBarrierShield; }
     public double getBarrierShieldDurationSeconds() { return barrierShieldDurationSeconds; }
-    public double getBarrierShieldDomainDrainMultiplier() { return barrierShieldDomainDrainMultiplier; }
+    public double getBarrierShieldDurability() { return barrierShieldDurability; }
+    public double getBarrierShieldDomainDrainReduction() { return barrierShieldDomainDrainReduction; }
+    public double getBarrierShieldVoidLockReduction() { return barrierShieldVoidLockReduction; }
+    public double getBarrierShieldVoidHitShieldShare() { return barrierShieldVoidHitShieldShare; }
+    public boolean getEnableSanityBurn() { return enableSanityBurn; }
+    public double getBurnDustPerSanity() { return burnDustPerSanity; }
+    public double getBurnSanityFloor() { return burnSanityFloor; }
+    public double getReversalMaxConvert() { return reversalMaxConvert; }
+    public double getReversalSanityToHealth() { return reversalSanityToHealth; }
+    public double getReversalHealthPerSanity() { return reversalHealthPerSanity; }
+    public boolean getEnableCurseFlow() { return enableCurseFlow; }
+    public double getFlowDurationSeconds() { return flowDurationSeconds; }
+    public int getFlowWindowTicks() { return flowWindowTicks; }
+    public double getFlowMediaCostMultiplier() { return flowMediaCostMultiplier; }
+    public double getFlowSanityRegenMultiplier() { return flowSanityRegenMultiplier; }
+    public boolean getEnableTruthVerses() { return enableTruthVerses; }
+    public double getTruthSanityBonusPerPage() { return truthSanityBonusPerPage; }
+    public double getTruthSanityBonusCap() { return truthSanityBonusCap; }
     public boolean getEnableSoulElixir() { return enableSoulElixir; }
     public double getSoulElixirRestore() { return soulElixirRestore; }
     public double getSoulElixirVulnerabilitySeconds() { return soulElixirVulnerabilitySeconds; }

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "hexspoon:delirium_residue",
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust"
+  ],
+  "result": {
+    "id": "hexcasting:amethyst_dust",
+    "count": 12
+  }
+}

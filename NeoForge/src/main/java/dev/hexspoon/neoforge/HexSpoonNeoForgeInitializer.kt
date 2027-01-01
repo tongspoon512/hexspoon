@@ -183,6 +183,7 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             }
             Registries.ITEM -> {
                 HexSpoonItems.registerItems(bind(event, Registries.ITEM))
+                dev.hexspoon.items.HexSpoonCommonItems.registerItems(bind(event, Registries.ITEM))
                 HexCassetteItems.registerItems(bind(event, Registries.ITEM))
                 HexDebugRegistry.registerBlockItems(bind(event, Registries.ITEM))
                 if (HexCreatingCompat.isCreateLoaded()) {
@@ -285,6 +286,7 @@ class HexSpoonNeoForgeInitializer(modBus: IEventBus, modContainer: ModContainer)
             event.accept(HexSpoonItems.SLOW_RELEASE_SAW)
             event.accept(HexSpoonItems.SOUL_ELIXIR)
             event.accept(HexSpoonItems.CALMING_POTION)
+            event.accept(dev.hexspoon.items.HexSpoonCommonItems.DELIRIUM_RESIDUE)
             event.accept(HexDebugRegistry.SPLICING_TABLE_ITEM)
             event.accept(HexCassetteItems.CASSETTE)
             if (HexCreatingCompat.isCreateLoaded()) {

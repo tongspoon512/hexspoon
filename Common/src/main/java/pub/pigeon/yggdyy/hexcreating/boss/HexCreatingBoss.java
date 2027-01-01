@@ -2,6 +2,7 @@ package pub.pigeon.yggdyy.hexcreating.boss;
 
 import at.petrak.hexcasting.common.casting.actions.spells.domain.InfinityVoidField;
 import dev.hexspoon.curse.CurseStrikeManager;
+import dev.hexspoon.sanity.SanityManager;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -93,6 +94,7 @@ public class HexCreatingBoss extends Mob {
     private final List<HexCreatingBossCombat.Spike> spikes = new ArrayList<>();
     private final HexCreatingBossVisuals visuals = new HexCreatingBossVisuals();
     private final HexCreatingBossAttacks attacks = new HexCreatingBossAttacks();
+    private final HexCreatingBossAnchors anchors = new HexCreatingBossAnchors();
     private boolean visualsSpawned = false;
     private boolean lootDropped = false;
     // 仅允许 Boss 自身受击/指令流程改血，拦截 Mishap.trulyHurt 等绕过受击流程的直接 setHealth。
@@ -249,6 +251,9 @@ public class HexCreatingBoss extends Mob {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (CurseStrikeManager.handleDirectMelee(this, source, amount)) {
+            return true;
+        }
         if (isBossImmuneTo(level, source)) {
             return false;
         }
@@ -361,6 +366,7 @@ public class HexCreatingBoss extends Mob {
         }
         bolts.clear();
         spikes.clear();
+        anchors.discard();
         visuals.discard();
     }
 
@@ -394,6 +400,7 @@ public class HexCreatingBoss extends Mob {
         output.putInt("transition_ticks", transitionTicks);
         output.putBoolean("took_explosion_damage", tookExplosionDamage);
         output.putBoolean("took_non_black_flash_damage", tookNonBlackFlashDamage);
+        anchors.save(output);
     }
 
     @Override
@@ -434,6 +441,7 @@ public class HexCreatingBoss extends Mob {
         transitionTicks = input.getIntOr("transition_ticks", 0);
         tookExplosionDamage = input.getBooleanOr("took_explosion_damage", false);
         tookNonBlackFlashDamage = input.getBooleanOr("took_non_black_flash_damage", false);
+        anchors.load(input);
     }
 
     // ===== 主循环 =====
@@ -691,6 +699,8 @@ public class HexCreatingBoss extends Mob {
             getX(), getY() + getBbHeight() * 0.5, getZ(), 64, 2.0, 2.4, 2.0, 0.15);
         level.sendParticles(new DustParticleOptions(PARTICLE_COLOR, 1.8f),
             getX(), getY() + getBbHeight() * 0.5, getZ(), 48, 1.6, 2.0, 1.6, 0.1);
+        anchors.spawn(level, this, HexCreatingBossDifficulty.domainRadius(level.getDifficulty()));
+        broadcast(level, Component.translatable("hexcreating.boss.anchor.appear"));
     }
 
     private void tickPhase3(ServerLevel level, long now) {
@@ -705,8 +715,9 @@ public class HexCreatingBoss extends Mob {
                 voidState == VoidState.WINDUP);
         }
         if (now % 20L == 0L) {
-            HexCreatingBossDomain.drainSanity(level, center, radius);
+            HexCreatingBossDomain.drainSanity(level, center, radius, anchors.domainDrainMultiplier());
         }
+        anchors.tick(level, this);
 
         ServerPlayer target = findNearestPlayer(level, 64.0);
         if (voidState == VoidState.WINDUP) {
@@ -781,9 +792,18 @@ public class HexCreatingBoss extends Mob {
                         SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 2.0f, 0.8f);
                 }
                 case WINDUP -> {
-                    int lockTicks = HexCreatingBossDifficulty.voidLockSeconds(level.getDifficulty()) * 20;
+                    int baseLockTicks = HexCreatingBossDifficulty.voidLockSeconds(level.getDifficulty()) * 20;
+                    double lockMult = anchors.voidLockMultiplier();
                     for (ServerPlayer player : nearbyPlayers(level, radius)) {
-                        InfinityVoidField.INSTANCE.applyPlayerLockTicks(level, player, lockTicks);
+                        if (anchors.isProtectedByAnchor(player.position())) {
+                            SanityManager.applyVoidSanityOnly(level, player, 0.3);
+                            player.sendOverlayMessage(Component.translatable("hexcreating.boss.anchor.barrier_save"));
+                            level.sendParticles(ParticleTypes.END_ROD,
+                                player.getX(), player.getY() + 1.0, player.getZ(), 20, 0.5, 0.6, 0.5, 0.02);
+                        } else {
+                            int adjusted = Math.max(1, (int) Math.round(baseLockTicks * lockMult));
+                            InfinityVoidField.INSTANCE.applyPlayerLockTicks(level, player, adjusted);
+                        }
                     }
                     broadcast(level, Component.translatable("hexcreating.boss.phase3.domain"));
                     level.playSound(null, getX(), getY(), getZ(),

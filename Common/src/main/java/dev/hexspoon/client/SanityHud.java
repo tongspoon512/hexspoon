@@ -108,15 +108,21 @@ public final class SanityHud {
         graphics.fill(x, y, x + barW, y + barL, argb(200, 20, 16, 34));
         graphics.fill(x + 1, y + 1, x + barW - 1, y + barL - 1, argb(150, 40, 32, 64));
 
-        // 屏障护盾描边
+        // 屏障护盾描边与右侧耐久细条
+        float shieldFrac = SanityClientState.getShieldDurabilityFraction();
         if (SanityClientState.getShieldRemainingMs() > 0L) {
-            int pulse = (int) Math.round(190.0 + 55.0 * Math.sin(
-                (System.currentTimeMillis() % 1200L) / 1200.0 * Math.PI * 2.0));
-            int shieldColor = argb(pulse, 0x7F, 0xE8, 0xFF);
+            int pulse = (int) Math.round((150.0 + 100.0 * shieldFrac) * (0.85 + 0.15 * Math.sin(
+                (System.currentTimeMillis() % 1200L) / 1200.0 * Math.PI * 2.0)));
+            int shieldColor = argb(Math.min(255, pulse), 0x7F, 0xE8, 0xFF);
             graphics.fill(x - 2, y - 2, x + barW + 2, y, shieldColor);
             graphics.fill(x - 2, y + barL, x + barW + 2, y + barL + 2, shieldColor);
             graphics.fill(x - 2, y, x, y + barL, shieldColor);
             graphics.fill(x + barW, y, x + barW + 2, y + barL, shieldColor);
+
+            int durLen = (int) Math.round(barL * shieldFrac);
+            if (durLen > 0) {
+                graphics.fill(x + barW + 3, y + barL - durLen, x + barW + 5, y + barL, argb(230, 0x7F, 0xE8, 0xFF));
+            }
         }
 
         // 阶段颜色（连续插值）
@@ -170,11 +176,37 @@ public final class SanityHud {
             graphics.text(mc.font, text, textX, textY, textColor, true);
         }
 
+        // 燃思状态柱与标签
+        long burnMs = SanityClientState.getBurnRemainingMs();
+        if (burnMs > 0L) {
+            graphics.fill(x + barW + 7, y, x + barW + 9, y + barL, argb(200, 0xE8, 0xB4, 0x4A));
+            String label = Component.translatable("hexspoon.hud.burn_short").getString()
+                + " " + String.format("%.0fs", burnMs / 1000.0);
+            drawStatusPill(graphics, mc, label, x + barW / 2, y - 12, 0xFFE8B44A);
+        }
+
+        // 心流状态标签
+        long flowMs = SanityClientState.getFlowRemainingMs();
+        if (flowMs > 0L) {
+            String label = Component.translatable("hexspoon.hud.flow_short").getString()
+                + " " + String.format("%.0fs", flowMs / 1000.0);
+            int pillY = burnMs > 0L ? y - 23 : y - 12;
+            drawStatusPill(graphics, mc, label, x + barW / 2, pillY, 0xFFF3D27A);
+        }
+
         // 低理智屏幕边缘暗角
         renderVignette(graphics, w, h, fraction, lockRemMs > 0);
 
         // 彩蛋提示字幕
         renderBanner(graphics, mc);
+    }
+
+    private static void drawStatusPill(GuiGraphicsExtractor graphics, Minecraft mc, String text,
+                                       int centerX, int y, int color) {
+        int tw = mc.font.width(text);
+        int tx = centerX - tw / 2;
+        graphics.fill(tx - 2, y - 2, tx + tw + 2, y + 10, argb(150, 22, 14, 36));
+        graphics.text(mc.font, text, tx, y, color, true);
     }
 
     private static void renderVignette(GuiGraphicsExtractor graphics, int w, int h, double fraction, boolean locked) {

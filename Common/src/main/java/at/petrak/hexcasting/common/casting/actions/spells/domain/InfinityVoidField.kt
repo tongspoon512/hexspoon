@@ -35,12 +35,16 @@ object InfinityVoidField {
         this.ensureLoaded(level)
         val now = now(level)
         if (entity is ServerPlayer) {
-            val ticks = maxOf(1L, Math.round(seconds * 10.0))
-            val end = maxOf(this.playerLocks[entity.uuid] ?: 0L, now + ticks)
+            val ticks = dev.hexspoon.sanity.SanityManager.mitigateVoidLockTicks(entity, maxOf(1L, Math.round(seconds * 10.0)).toInt())
+            if (ticks <= 0) {
+                dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, entity)
+                return
+            }
+            val end = maxOf(this.playerLocks[entity.uuid] ?: 0L, now + ticks.toLong())
             this.playerLocks[entity.uuid] = end
-            entity.addEffect(MobEffectInstance(MobEffects.DARKNESS, ticks.toInt()))
-            entity.addEffect(MobEffectInstance(MobEffects.BLINDNESS, ticks.toInt()))
-            entity.addEffect(MobEffectInstance(MobEffects.SLOWNESS, ticks.toInt(), 4))
+            entity.addEffect(MobEffectInstance(MobEffects.DARKNESS, ticks))
+            entity.addEffect(MobEffectInstance(MobEffects.BLINDNESS, ticks))
+            entity.addEffect(MobEffectInstance(MobEffects.SLOWNESS, ticks, 4))
             this.sync(level)
             dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, entity)
         } else if (entity is Mob) {
@@ -70,12 +74,17 @@ object InfinityVoidField {
         if (lockTicks <= 0) return
         this.ensureLoaded(level)
         val now = now(level)
-        val ticks = lockTicks.toLong()
+        val mitigated = dev.hexspoon.sanity.SanityManager.mitigateVoidLockTicks(player, lockTicks)
+        if (mitigated <= 0) {
+            dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, player)
+            return
+        }
+        val ticks = mitigated.toLong()
         val end = maxOf(this.playerLocks[player.uuid] ?: 0L, now + ticks)
         this.playerLocks[player.uuid] = end
-        player.addEffect(MobEffectInstance(MobEffects.DARKNESS, lockTicks))
-        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, lockTicks))
-        player.addEffect(MobEffectInstance(MobEffects.SLOWNESS, lockTicks, 4))
+        player.addEffect(MobEffectInstance(MobEffects.DARKNESS, mitigated))
+        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, mitigated))
+        player.addEffect(MobEffectInstance(MobEffects.SLOWNESS, mitigated, 4))
         this.sync(level)
         dev.hexspoon.sanity.SanityManager.onInfiniteVoidHit(level, player)
     }

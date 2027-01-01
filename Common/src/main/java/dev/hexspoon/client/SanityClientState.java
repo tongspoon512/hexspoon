@@ -14,6 +14,9 @@ public final class SanityClientState {
     private static long lockUntilMs = 0L;
     private static long calmCooldownUntilMs = 0L;
     private static long shieldUntilMs = 0L;
+    private static long burnUntilMs = 0L;
+    private static long flowUntilMs = 0L;
+    private static float shieldDurabilityFraction = 0f;
 
     private static boolean enabled = true;
     private static boolean hudEnabled = true;
@@ -41,6 +44,11 @@ public final class SanityClientState {
             ? now + (long) (msg.calmCooldownRemainingSeconds() * 1000f) : 0L;
         shieldUntilMs = msg.shieldRemainingSeconds() > 0f
             ? now + (long) (msg.shieldRemainingSeconds() * 1000f) : 0L;
+        burnUntilMs = msg.burnRemainingSeconds() > 0f
+            ? now + (long) (msg.burnRemainingSeconds() * 1000f) : 0L;
+        flowUntilMs = msg.flowRemainingSeconds() > 0f
+            ? now + (long) (msg.flowRemainingSeconds() * 1000f) : 0L;
+        shieldDurabilityFraction = Math.max(0f, Math.min(1f, msg.shieldDurabilityFraction()));
 
         byte flags = msg.clientFlags();
         enabled = (flags & MsgSanitySyncS2C.FLAG_ENABLED) != 0;
@@ -96,6 +104,9 @@ public final class SanityClientState {
         lockUntilMs = 0L;
         calmCooldownUntilMs = 0L;
         shieldUntilMs = 0L;
+        burnUntilMs = 0L;
+        flowUntilMs = 0L;
+        shieldDurabilityFraction = 0f;
         enabled = true;
         hudEnabled = true;
         hudShowNumber = true;
@@ -140,6 +151,18 @@ public final class SanityClientState {
     public static long getShieldRemainingMs() {
         long rem = shieldUntilMs - System.currentTimeMillis();
         return Math.max(0L, rem);
+    }
+
+    public static long getBurnRemainingMs() {
+        return Math.max(0L, burnUntilMs - System.currentTimeMillis());
+    }
+
+    public static long getFlowRemainingMs() {
+        return Math.max(0L, flowUntilMs - System.currentTimeMillis());
+    }
+
+    public static float getShieldDurabilityFraction() {
+        return shieldDurabilityFraction;
     }
 
     public static int getActiveBannerKind() {

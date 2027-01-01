@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "hexspoon:delirium_residue",
+    "minecraft:amethyst_shard",
+    "minecraft:glass_bottle",
+    "minecraft:honey_bottle"
+  ],
+  "result": {
+    "id": "hexspoon:calming_potion",
+    "count": 1
+  }
+}

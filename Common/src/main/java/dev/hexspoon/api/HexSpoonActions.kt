@@ -17,7 +17,9 @@ import dev.hexspoon.actions.spells.OpLifeExcite
 import dev.hexspoon.actions.spells.OpLifeGrow
 import dev.hexspoon.actions.spells.OpPickupItem
 import dev.hexspoon.actions.spells.OpPsychicShock
+import dev.hexspoon.actions.spells.OpSanityBurn
 import dev.hexspoon.actions.spells.OpSanityGet
+import dev.hexspoon.actions.spells.OpSanityReversal
 import dev.hexspoon.actions.spells.OpSanityStabilize
 import dev.hexspoon.actions.spells.OpSpawnBezierParticles
 import dev.hexspoon.actions.spells.OpSpawnParticles
@@ -176,6 +178,14 @@ object HexSpoonActions {
     @JvmField
     val CURSE_STRIKE = make("curse_strike",
         ActionRegistryEntry(HexPattern.fromAngles("ddqdqdqdqdqdew", HexDir.WEST), OpCurseStrike))
+
+    @JvmField
+    val SANITY_BURN = make("sanity_burn",
+        ActionRegistryEntry(HexPattern.fromAngles("aqwqqew", HexDir.WEST), OpSanityBurn))
+
+    @JvmField
+    val SANITY_REVERSAL = make("sanity_reversal",
+        ActionRegistryEntry(HexPattern.fromAngles("ewaddwa", HexDir.EAST), OpSanityReversal))
 
     private fun make(name: String, entry: ActionRegistryEntry): ActionRegistryEntry {
         val old = ACTIONS.put(HexSpoon.id(name), entry)

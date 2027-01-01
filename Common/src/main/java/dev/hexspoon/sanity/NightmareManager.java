@@ -10,8 +10,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * 梦魇实体的生成与上限控制：心象（濒裂偶发）与失形梦魇（失神时凝成）。
- * 两者都不掉落物品或经验，也不主动造成物理伤害。
+ * 梦魇实体的生成与上限控制：心象（濒裂）与显形梦魇（更深裂隙）以及失神梦魇（失神时凝成）。
+ * 心象不掉材料但拍散可回理智；另外两类可掉落妄思残质并回理智。
  */
 public final class NightmareManager {
     private NightmareManager() {}
@@ -20,11 +20,22 @@ public final class NightmareManager {
         if (countOwned(level, owner, SanityNightmareEntity.KIND_HEART) >= 1) {
             return;
         }
-        Vec3 pos = findSpawnPos(level, owner, 12.0, 18.0);
+        Vec3 pos = findSpawnPos(level, owner, 10.0, 16.0);
         if (pos == null) {
             return;
         }
-        spawn(level, owner, pos, SanityNightmareEntity.KIND_HEART, 15 * 20, 1);
+        spawn(level, owner, pos, SanityNightmareEntity.KIND_HEART, 25 * 20, 2);
+    }
+
+    public static void spawnManifest(ServerLevel level, ServerPlayer owner) {
+        if (countOwned(level, owner, SanityNightmareEntity.KIND_MANIFEST) >= 2) {
+            return;
+        }
+        Vec3 pos = findSpawnPos(level, owner, 8.0, 14.0);
+        if (pos == null) {
+            return;
+        }
+        spawn(level, owner, pos, SanityNightmareEntity.KIND_MANIFEST, 60 * 20, 3);
     }
 
     public static void spawnBreachNightmares(ServerLevel level, ServerPlayer owner, SanityServerConfig cfg) {

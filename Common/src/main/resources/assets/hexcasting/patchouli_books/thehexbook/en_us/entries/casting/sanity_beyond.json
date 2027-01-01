@@ -28,15 +28,79 @@
     },
     {
       "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.shield_intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:barrier_shield",
+      "anchor": "hexspoon:barrier_shield",
+      "input": "",
+      "output": "",
+      "text": "hexcasting.page.barrier_shield.pattern"
+    },
+    {
+      "type": "patchouli:text",
       "text": "hexcasting.page.sanity.beyond.5"
     },
     {
       "type": "patchouli:text",
-      "text": "hexcasting.page.sanity.beyond.6"
+      "text": "hexcasting.page.sanity.beyond.burn_intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:sanity_burn",
+      "anchor": "hexspoon:sanity_burn",
+      "input": "number",
+      "output": "",
+      "text": "hexspoon.page.sanity_burn.pattern"
     },
     {
       "type": "patchouli:text",
-      "text": "hexcasting.page.sanity.beyond.7"
+      "text": "hexcasting.page.sanity.beyond.reversal_intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:sanity_reversal",
+      "anchor": "hexspoon:sanity_reversal",
+      "input": "number",
+      "output": "",
+      "text": "hexspoon.page.sanity_reversal.pattern"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.nightmare_intro"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.residue_use"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "hexcasting.page.sanity.beyond.drink"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:sanity_stabilize",
+      "anchor": "hexspoon:sanity_stabilize",
+      "input": "number",
+      "output": "",
+      "text": "hexcasting.page.sanity_stabilize.pattern"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:clairvoyance",
+      "anchor": "hexspoon:clairvoyance",
+      "input": "number",
+      "output": "",
+      "text": "hexcasting.page.clairvoyance.pattern"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "hexspoon:psychic_shock",
+      "anchor": "hexspoon:psychic_shock",
+      "input": "entity",
+      "output": "",
+      "text": "hexcasting.page.psychic_shock.pattern"
     },
     {
       "type": "patchouli:text",

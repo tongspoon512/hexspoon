@@ -27,7 +27,10 @@ public record MsgSanitySyncS2C(
     int hudOffsetY,
     float visualIntensity,
     float shieldRemainingSeconds,
-    byte bannerKind
+    byte bannerKind,
+    float burnRemainingSeconds,
+    float flowRemainingSeconds,
+    float shieldDurabilityFraction
 ) implements IMessage {
     public static final Identifier ID = id("sanity/sync");
 
@@ -64,6 +67,9 @@ public record MsgSanitySyncS2C(
         buf.writeFloat(this.visualIntensity);
         buf.writeFloat(this.shieldRemainingSeconds);
         buf.writeByte(this.bannerKind);
+        buf.writeFloat(this.burnRemainingSeconds);
+        buf.writeFloat(this.flowRemainingSeconds);
+        buf.writeFloat(this.shieldDurabilityFraction);
     }
 
     public static MsgSanitySyncS2C deserialize(ByteBuf buffer) {
@@ -80,7 +86,10 @@ public record MsgSanitySyncS2C(
             buf.readInt(),
             buf.readFloat(),
             buf.readFloat(),
-            buf.readByte()
+            buf.readByte(),
+            buf.readFloat(),
+            buf.readFloat(),
+            buf.readFloat()
         );
     }
 

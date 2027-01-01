@@ -40,12 +40,17 @@ public final class HexCreatingBossDomain {
     }
 
     public static void drainSanity(ServerLevel level, Vec3 center, double radius) {
+        drainSanity(level, center, radius, 1.0);
+    }
+
+    public static void drainSanity(ServerLevel level, Vec3 center, double radius, double drainMultiplier) {
         SanityServerConfig cfg = HexSpoonConfig.server().sanity();
         if (cfg == null || !cfg.getEnabled()) {
             return;
         }
         double perSecond = cfg.getEnemyDomainDrainPerSecond()
-            * HexCreatingBossDifficulty.domainDrainMultiplier(level.getDifficulty());
+            * HexCreatingBossDifficulty.domainDrainMultiplier(level.getDifficulty())
+            * Math.max(0.0, drainMultiplier);
         if (perSecond <= 0.0) {
             return;
         }

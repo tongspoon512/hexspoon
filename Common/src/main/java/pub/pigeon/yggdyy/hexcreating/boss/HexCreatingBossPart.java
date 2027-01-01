@@ -2,6 +2,7 @@ package pub.pigeon.yggdyy.hexcreating.boss;
 
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import dev.hexspoon.curse.CurseStrikeManager;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
@@ -97,6 +98,9 @@ public class HexCreatingBossPart extends Entity {
         if (parent == null || !parent.isAlive()) {
             discard();
             return false;
+        }
+        if (CurseStrikeManager.handleDirectMelee(parent, source, amount)) {
+            return true;
         }
         return parent.hurtServer(level, source, amount);
     }

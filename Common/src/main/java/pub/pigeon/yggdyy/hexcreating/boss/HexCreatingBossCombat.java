@@ -12,6 +12,12 @@ import at.petrak.hexcasting.api.casting.iota.ListIota;
 import at.petrak.hexcasting.common.msgs.MsgNewSpellPatternS2C;
 import at.petrak.hexcasting.xplat.IXplatAbstractions;
 import at.petrak.hexcasting.common.lib.HexItems;
+import dev.hexspoon.curse.CurseStrikeManager;
+import dev.hexspoon.sanity.SanityManager;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -38,8 +44,11 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Boss 弹幕、紫晶地刺与阶段二「思维栈排序」辅助逻辑。
@@ -48,6 +57,10 @@ public final class HexCreatingBossCombat {
     private static final int PARTICLE_COLOR = 0xB56BFF;
     private static final double BOLT_DAMAGE = 6.0;
     private static final double SPIKE_DAMAGE = 10.0;
+    private static final double REFLECT_DAMAGE = 18.0;
+    private static final double REFLECT_SPEED = 1.7;
+    private static final int REFLECT_COOLDOWN_TICKS = 10;
+    private static final Map<UUID, Long> LAST_REFLECT_TICK = new HashMap<>();
 
     private HexCreatingBossCombat() {
     }
@@ -57,6 +70,8 @@ public final class HexCreatingBossCombat {
         public Vec3 vel;
         public int life;
         public Display.ItemDisplay display;
+        public boolean reflected;
+        public ServerPlayer reflector;
 
         public Bolt(Vec3 pos, Vec3 vel, int life) {
             this.pos = pos;
@@ -176,10 +191,22 @@ public final class HexCreatingBossCombat {
                 it.remove();
                 continue;
             }
+            long gameNow = level.getGameTime();
+            if (!bolt.reflected) {
+                tryReflectBolt(bolt, boss, level, gameNow);
+            }
             Vec3 oldPos = bolt.pos;
+            if (bolt.reflected) {
+                Vec3 bossCenter = boss.position().add(0.0, 3.5, 0.0);
+                Vec3 toBoss = bossCenter.subtract(bolt.pos);
+                if (toBoss.lengthSqr() > 1e-4) {
+                    Vec3 dir = bolt.vel.normalize().scale(0.8).add(toBoss.normalize().scale(0.2)).normalize();
+                    bolt.vel = dir.scale(REFLECT_SPEED);
+                }
+            }
             Vec3 next = bolt.pos.add(bolt.vel);
             BlockState state = level.getBlockState(BlockPos.containing(next));
-            if (!state.isAir() && state.isSolid()) {
+            if (!bolt.reflected && !state.isAir() && state.isSolid()) {
                 emitBoltImpact(level, bolt.pos, boss);
                 discardBoltDisplay(bolt);
                 it.remove();
@@ -210,13 +237,36 @@ public final class HexCreatingBossCombat {
                 it.remove();
                 continue;
             }
+            if (bolt.reflected) {
+                Vec3 bossCenter = boss.position().add(0.0, 3.5, 0.0);
+                if (bolt.pos.distanceTo(bossCenter) < 4.5 || boss.getBoundingBox().inflate(1.0).contains(bolt.pos)) {
+                    Holder<DamageType> holder = level.registryAccess()
+                        .lookupOrThrow(Registries.DAMAGE_TYPE)
+                        .getOrThrow(CurseStrikeManager.CURSE_STRIKE_TYPE);
+                    DamageSource src = new DamageSource(holder, bolt.reflector, boss);
+                    float rd = (float) (REFLECT_DAMAGE * HexCreatingBossDifficulty.attackMultiplier(level.getDifficulty()));
+                    boss.hurtServer(level, src, rd);
+                    level.sendParticles(ParticleTypes.EXPLOSION, bolt.pos.x, bolt.pos.y, bolt.pos.z,
+                        3, 0.5, 0.5, 0.5, 0.05);
+                    level.playSound(null, bolt.pos.x, bolt.pos.y, bolt.pos.z,
+                        SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 1.8f, 0.6f);
+                    discardBoltDisplay(bolt);
+                    it.remove();
+                }
+                continue;
+            }
+
             boolean hitPlayer = false;
             for (ServerPlayer player : level.players()) {
                 if (!player.isAlive() || player.isSpectator() || player.level() != level) {
                     continue;
                 }
                 if (player.distanceToSqr(bolt.pos) < 1.05 * 1.05) {
-                    player.hurtServer(level, level.damageSources().mobAttack(boss), (float) damage);
+                    boolean hurt = player.hurtServer(level, level.damageSources().mobAttack(boss), (float) damage);
+                    if (hurt) {
+                        SanityManager.applyMentalImpact(player,
+                            HexCreatingBossDifficulty.boltSanityDamage(level.getDifficulty()));
+                    }
                     hitPlayer = true;
                     break;
                 }
@@ -226,6 +276,38 @@ public final class HexCreatingBossCombat {
                 discardBoltDisplay(bolt);
                 it.remove();
             }
+        }
+    }
+
+    /** 玩家朝飞近身前的魔弹挥臂可将其反弹回 Boss。 */
+    private static void tryReflectBolt(Bolt bolt, HexCreatingBoss boss, ServerLevel level, long gameNow) {
+        for (ServerPlayer player : level.players()) {
+            if (!player.isAlive() || player.isSpectator() || player.level() != level || !player.swinging) {
+                continue;
+            }
+            long last = LAST_REFLECT_TICK.getOrDefault(player.getUUID(), -1000L);
+            if (gameNow - last < REFLECT_COOLDOWN_TICKS) {
+                continue;
+            }
+            Vec3 playerCenter = player.position().add(0.0, 1.1, 0.0);
+            Vec3 toBolt = bolt.pos.subtract(playerCenter);
+            if (toBolt.length() > 2.4) {
+                continue;
+            }
+            if (player.getViewVector(1.0f).dot(toBolt.normalize()) <= 0.2) {
+                continue;
+            }
+            bolt.reflected = true;
+            bolt.reflector = player;
+            bolt.life = 60;
+            LAST_REFLECT_TICK.put(player.getUUID(), gameNow);
+            Vec3 bossCenter = boss.position().add(0.0, 3.5, 0.0);
+            bolt.vel = bossCenter.subtract(bolt.pos).normalize().scale(REFLECT_SPEED);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, bolt.pos.x, bolt.pos.y, bolt.pos.z,
+                20, 0.3, 0.3, 0.3, 0.1);
+            level.playSound(null, bolt.pos.x, bolt.pos.y, bolt.pos.z,
+                SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 1.2f, 1.2f);
+            break;
         }
     }
 

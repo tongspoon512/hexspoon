@@ -4,5 +4,6 @@ build/
 .kotlin/
 run/
 out/
+logs/
 *.iml
 .idea/

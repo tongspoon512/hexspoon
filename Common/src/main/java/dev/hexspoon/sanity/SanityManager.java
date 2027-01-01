@@ -2,6 +2,8 @@ package dev.hexspoon.sanity;
 
 import at.petrak.hexcasting.api.casting.mishaps.Mishap;
 import at.petrak.hexcasting.api.casting.mishaps.MishapDisallowedSpell;
+import at.petrak.hexcasting.api.misc.MediaConstants;
+import dev.hexspoon.curse.CurseStrikeManager;
 import at.petrak.hexcasting.common.casting.actions.spells.domain.AreaField;
 import at.petrak.hexcasting.common.casting.actions.spells.domain.InfinityVoidField;
 import at.petrak.hexcasting.common.lib.HexItems;
@@ -12,8 +14,10 @@ import dev.hexspoon.config.SanityServerConfig;
 import dev.hexspoon.network.MsgClairvoyanceS2C;
 import dev.hexspoon.network.MsgSanitySyncS2C;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -23,6 +27,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -99,6 +104,17 @@ public final class SanityManager {
     private static final Map<UUID, Long> calmingRegenUntil = new HashMap<>();
     private static final Map<UUID, Long> psychicResilienceUntil = new HashMap<>();
     private static final Map<UUID, Long> nextNightmareAt = new HashMap<>();
+    // ===== 三期：燃思、护盾耐久与梦魇回理智防刷 =====
+    private static final Map<UUID, Long> burnUntil = new HashMap<>();
+    private static final Map<UUID, Double> shieldDurability = new HashMap<>();
+    private static final Map<UUID, Double> shieldMaxDurability = new HashMap<>();
+    private static final Map<UUID, Long> nightmareRestoreWindowStart = new HashMap<>();
+    private static final Map<UUID, Double> nightmareRestoreAccum = new HashMap<>();
+
+    private static final Identifier TRUTH_ATTUNEMENT_ID =
+        Identifier.fromNamespaceAndPath("hexspoon", "truth_attunement");
+    private static final DustParticleOptions SHIELD_RING_NORMAL = new DustParticleOptions(0x7FE8FF, 0.8f);
+    private static final DustParticleOptions SHIELD_RING_LOW = new DustParticleOptions(0xC47DFF, 0.9f);
 
     private static SanityServerConfig cfg() {
         SanityServerConfig c = HexSpoonConfig.server().sanity();
@@ -352,6 +368,11 @@ public final class SanityManager {
         calmingRegenUntil.remove(id);
         psychicResilienceUntil.remove(id);
         nextNightmareAt.remove(id);
+        burnUntil.remove(id);
+        shieldDurability.remove(id);
+        shieldMaxDurability.remove(id);
+        nightmareRestoreWindowStart.remove(id);
+        nightmareRestoreAccum.remove(id);
         stageState.put(id, computeRawStage(getSanity(player), max));
         flushSanityAttribute(player, now(player), true);
         sendSync(player);
@@ -383,6 +404,11 @@ public final class SanityManager {
         calmingRegenUntil.remove(id);
         psychicResilienceUntil.remove(id);
         nextNightmareAt.remove(id);
+        burnUntil.remove(id);
+        shieldDurability.remove(id);
+        shieldMaxDurability.remove(id);
+        nightmareRestoreWindowStart.remove(id);
+        nightmareRestoreAccum.remove(id);
         sanityBuffer.remove(id);
         lastWrittenBase.remove(id);
         lastModifierOffset.remove(id);
@@ -413,6 +439,11 @@ public final class SanityManager {
         calmingRegenUntil.clear();
         psychicResilienceUntil.clear();
         nextNightmareAt.clear();
+        burnUntil.clear();
+        shieldDurability.clear();
+        shieldMaxDurability.clear();
+        nightmareRestoreWindowStart.clear();
+        nightmareRestoreAccum.clear();
         sanityBuffer.clear();
         lastWrittenBase.clear();
         lastModifierOffset.clear();
@@ -531,6 +562,9 @@ public final class SanityManager {
         double breachRestore = Math.min(max, scaleThreshold(cfg.getBreachRestoreValue(), cfg, max));
         if (!locked && sanity < breachThreshold && now >= breachGraceUntil.getOrDefault(id, 0L)) {
             long lockTicks = Math.round(cfg.getBreachLockSeconds() * 20.0);
+            if (SanityTruthVerse.hasVerse(player, 5)) {
+                lockTicks = Math.max(20L, lockTicks - 40L);
+            }
             SanityStore.setLockEnd(player, now + lockTicks);
             setSanity(player, breachRestore);
             sanity = breachRestore;
@@ -551,14 +585,10 @@ public final class SanityManager {
             NightmareManager.spawnBreachNightmares(level, player, cfg);
         }
 
-        // 持续消耗：敌方领域、无量空处
+        // 持续消耗：敌方领域、无量空处（护盾按配置比例用耐久抵扣）
         double drain = 0.0;
         if (inEnemy) {
-            double enemyDrain = cfg.getEnemyDomainDrainPerSecond() / 20.0;
-            if (hasShield(player, now)) {
-                enemyDrain *= cfg.getBarrierShieldDomainDrainMultiplier();
-            }
-            drain += enemyDrain;
+            drain += cfg.getEnemyDomainDrainPerSecond() / 20.0;
         }
         boolean voidLocked = InfinityVoidField.INSTANCE.isLocked(player);
         if (voidLocked) {
@@ -583,8 +613,29 @@ public final class SanityManager {
             voidWhisperStage.remove(id);
         }
         if (drain > 0.0) {
-            sanity = Math.max(0.0, sanity - drain * lossMultiplier(player, cfg));
+            double shielded = hasShield(player, now)
+                ? absorbByShield(player, drain * cfg.getBarrierShieldDomainDrainReduction(), now) : 0.0;
+            double remainDrain = Math.max(0.0, drain - shielded);
+            sanity = Math.max(0.0, sanity - remainDrain * lossMultiplier(player, cfg));
             setSanity(player, sanity);
+        }
+
+        // 简易领域护盾可视化：绕身六边形薄环粒子
+        if (hasShield(player, now) && now % 5L == 0L) {
+            double frac = getShieldDurabilityFraction(player);
+            DustParticleOptions dust = frac < 0.35 ? SHIELD_RING_LOW : SHIELD_RING_NORMAL;
+            double rot = now * 0.03;
+            for (int side = 0; side < 6; side++) {
+                double a1 = rot + side * Math.PI / 3.0;
+                double a2 = rot + (side + 1) * Math.PI / 3.0;
+                for (int s = 0; s < 3; s++) {
+                    double t = s / 3.0;
+                    double angX = Math.cos(a1) * 1.6 * (1.0 - t) + Math.cos(a2) * 1.6 * t;
+                    double angZ = Math.sin(a1) * 1.6 * (1.0 - t) + Math.sin(a2) * 1.6 * t;
+                    level.sendParticles(dust, player.getX() + angX, player.getY() + 1.05,
+                        player.getZ() + angZ, 1, 0.0, 0.0, 0.0, 0.0);
+                }
+            }
         }
 
         // 自然恢复
@@ -602,6 +653,12 @@ public final class SanityManager {
             }
             if (now < calmingRegenUntil.getOrDefault(id, 0L)) {
                 rate *= cfg.getCalmingPotionRegenMultiplier();
+            }
+            if (CurseStrikeManager.isFlowActive(player)) {
+                rate *= cfg.getFlowSanityRegenMultiplier();
+            }
+            if (SanityTruthVerse.hasVerse(player, 11)) {
+                rate *= 1.3;
             }
             if (rate > 0.0 && sanity < max) {
                 sanity = Math.min(max, sanity + rate / 20.0);
@@ -741,7 +798,11 @@ public final class SanityManager {
         }
         if (now >= next) {
             nextNightmareAt.put(id, now + randomNightmareCooldown(cfg, level));
-            NightmareManager.spawnHeart(level, player);
+            if (getSanity(player) < cfg.getNightmareManifestThreshold()) {
+                NightmareManager.spawnManifest(level, player);
+            } else {
+                NightmareManager.spawnHeart(level, player);
+            }
         }
     }
 
@@ -841,7 +902,8 @@ public final class SanityManager {
     private static boolean shouldCountMishap(Mishap mishap, SanityServerConfig cfg) {
         if (mishap instanceof MishapDisallowedSpell disallowed) {
             String type = disallowed.getType();
-            if ("sanity_broken".equals(type) || "void_locked".equals(type)) {
+            if ("sanity_broken".equals(type) || "void_locked".equals(type)
+                || "sanity_low".equals(type) || "sanity_reversal_low_health".equals(type)) {
                 return false;
             }
             return !cfg.getMishapIgnoreDisallowed();
@@ -860,6 +922,9 @@ public final class SanityManager {
         double loss = healthLost * cfg.getOvercastHealthToSanity();
         if (currentStage(caster, cfg) == STAGE_FRACTURED) {
             loss *= cfg.getFracturedOvercastSanityMultiplier();
+        }
+        if (SanityTruthVerse.hasVerse(caster, 10)) {
+            loss *= 0.8;
         }
         applyDelta(caster, -loss);
     }
@@ -901,7 +966,7 @@ public final class SanityManager {
             return;
         }
         double before = getSanity(player);
-        double hit = cfg.getInfiniteVoidHitSanity();
+        double hit = computeVoidSanityHit(player, cfg, 1.0, level.getGameTime());
         if (hit > 0.0) {
             applyDelta(player, -hit);
         }
@@ -959,7 +1024,8 @@ public final class SanityManager {
         if (!dust && !shard) {
             return false;
         }
-        double restore = dust ? cfg.getAmethystDustRestore() : cfg.getAmethystShardRestore();
+        double restore = (dust ? cfg.getAmethystDustRestore() : cfg.getAmethystShardRestore())
+            + (SanityTruthVerse.hasVerse(player, 4) ? 4.0 : 0.0);
         if (restore <= 0.0) {
             return false;
         }
@@ -984,7 +1050,9 @@ public final class SanityManager {
             stack.shrink(1);
         }
         setSanity(player, Math.min(max, cur + restore));
-        calmCooldownUntil.put(id, now + Math.round(cfg.getCrystalCalmCooldownSeconds() * 20.0));
+        double calmCooldownSec = Math.max(1.0, cfg.getCrystalCalmCooldownSeconds()
+            - (SanityTruthVerse.hasVerse(player, 4) ? 1.0 : 0.0));
+        calmCooldownUntil.put(id, now + Math.round(calmCooldownSec * 20.0));
         ServerLevel level = player.level();
         level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
             SoundSource.PLAYERS, 0.8f, 1.2f);
@@ -1049,7 +1117,10 @@ public final class SanityManager {
             cfg.getSanityHudOffsetY(),
             (float) cfg.getSanityVisualIntensity(),
             shieldRem,
-            bannerKind
+            bannerKind,
+            getBurnRemainingSeconds(player),
+            (float) CurseStrikeManager.getFlowRemainingSeconds(player),
+            (float) getShieldDurabilityFraction(player)
         );
         HexSpoonNetworking.sendToPlayer(player, msg);
         UUID id = player.getUUID();
@@ -1096,14 +1167,15 @@ public final class SanityManager {
         if (!cfg.getEnabled() || perSecond <= 0.0 || creativeExempt(player, cfg)) {
             return;
         }
+        long now = now(player);
         double drain = perSecond;
-        if (hasShield(player, now(player))) {
-            drain *= cfg.getBarrierShieldDomainDrainMultiplier();
+        if (hasShield(player, now)) {
+            double absorbed = absorbByShield(player, drain * cfg.getBarrierShieldDomainDrainReduction(), now);
+            drain = Math.max(0.0, drain - absorbed);
         }
-        if (drain <= 0.0) {
-            return;
+        if (drain > 0.0) {
+            applyDelta(player, -drain);
         }
-        applyDelta(player, -drain);
         sendSync(player);
     }
 
@@ -1157,8 +1229,14 @@ public final class SanityManager {
         if (!cfg.getEnabled() || !cfg.getEnableBarrierShield()) {
             return;
         }
-        long until = now(player) + Math.round(cfg.getBarrierShieldDurationSeconds() * 20.0);
-        shieldUntil.put(player.getUUID(), until);
+        long n = now(player);
+        long until = n + Math.round(cfg.getBarrierShieldDurationSeconds() * 20.0);
+        UUID id = player.getUUID();
+        double durability = cfg.getBarrierShieldDurability()
+            * (SanityTruthVerse.hasVerse(player, 0) ? 1.25 : 1.0);
+        shieldUntil.put(id, until);
+        shieldDurability.put(id, durability);
+        shieldMaxDurability.put(id, durability);
         sendSync(player);
     }
 
@@ -1173,10 +1251,10 @@ public final class SanityManager {
         if (now < psychicResilienceUntil.getOrDefault(targetId, 0L)) {
             dmg *= cfg.getPsychicShockResilienceMultiplier();
         }
-        // 屏障护盾：抵消下一次精神冲击的一半伤害并消耗护盾
-        if (now < shieldUntil.getOrDefault(targetId, 0L)) {
-            dmg *= 0.5;
-            shieldUntil.remove(targetId);
+        // 简易领域护盾：用护盾耐久优先吸收精神冲击，余下部分才伤理智
+        if (dmg > 0.0 && hasShield(target, now)) {
+            double absorbed = absorbByShield(target, dmg, now);
+            dmg = Math.max(0.0, dmg - absorbed);
         }
         if (dmg > 0.0) {
             applyDelta(target, -dmg);
@@ -1208,6 +1286,38 @@ public final class SanityManager {
         }
         if (cfg.getNightmareTouchSanityCost() > 0.0) {
             applyDelta(player, -cfg.getNightmareTouchSanityCost());
+            sendSync(player);
+        }
+    }
+
+    /** 外部心理冲击（如 Boss 魔弹命中的理智震伤），走护盾吸收与损失倍率结算。 */
+    public static void applyMentalImpact(ServerPlayer player, double amount) {
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || amount <= 0.0 || creativeExempt(player, cfg)) {
+            return;
+        }
+        long now = now(player);
+        double left = amount;
+        if (hasShield(player, now)) {
+            double absorbed = absorbByShield(player, left * cfg.getBarrierShieldDomainDrainReduction(), now);
+            left = Math.max(0.0, left - absorbed);
+        }
+        if (left > 0.0) {
+            applyDelta(player, -left);
+        }
+        sendSync(player);
+    }
+
+    /** 显形梦魇触碰：扣理智更高，但佩戴「守夜」词条可减半。 */
+    public static void onManifestNightmareTouch(ServerPlayer player) {
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || !cfg.getEnableNightmares()) {
+            return;
+        }
+        double cost = cfg.getManifestTouchSanityCost()
+            * (SanityTruthVerse.hasVerse(player, 6) ? 0.5 : 1.0);
+        if (cost > 0.0) {
+            applyDelta(player, -cost);
             sendSync(player);
         }
     }
@@ -1254,5 +1364,215 @@ public final class SanityManager {
         fractureBannerCooldownUntil.remove(id);
         stageState.put(id, computeRawStage(getSanity(target), max));
         sendSync(target);
+    }
+
+    // ===== 三期：护盾耐久、燃思抵扣、理智反转、参悟与梦魇回理智 =====
+
+    private static double getShieldDurabilityFraction(ServerPlayer player) {
+        long now = now(player);
+        if (!hasShield(player, now)) {
+            return 0.0;
+        }
+        UUID id = player.getUUID();
+        double max = shieldMaxDurability.getOrDefault(id, 0.0);
+        double cur = shieldDurability.getOrDefault(id, 0.0);
+        if (max <= 1e-6 || cur <= 0.0) {
+            return 0.0;
+        }
+        return clamp(cur / max, 0.0, 1.0);
+    }
+
+    /** 用护盾耐久吸收指定数值的精神冲击/理智损耗，返回实际吸收的量。耐久耗尽时护盾碎裂。 */
+    private static double absorbByShield(ServerPlayer player, double amount, long now) {
+        if (amount <= 0.0 || !hasShield(player, now)) {
+            return 0.0;
+        }
+        UUID id = player.getUUID();
+        double cur = shieldDurability.getOrDefault(id, 0.0);
+        if (cur <= 0.0) {
+            shieldUntil.remove(id);
+            shieldDurability.remove(id);
+            shieldMaxDurability.remove(id);
+            return 0.0;
+        }
+        double used = Math.min(cur, amount);
+        double rem = cur - used;
+        if (rem <= 1e-4) {
+            shieldUntil.remove(id);
+            shieldDurability.remove(id);
+            shieldMaxDurability.remove(id);
+            ServerLevel level = player.level();
+            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SHIELD_BREAK.value(), SoundSource.PLAYERS, 0.9f, 1.1f);
+            player.sendOverlayMessage(Component.translatable("hexspoon.message.sanity.shield_break"));
+            sendSync(player);
+        } else {
+            shieldDurability.put(id, rem);
+        }
+        return used;
+    }
+
+    /** 简易领域护盾减免无量空处锁定 tick：每削减 5 tick 锁定消耗 2 点护盾耐久。 */
+    public static int mitigateVoidLockTicks(ServerPlayer player, int baseTicks) {
+        if (baseTicks <= 0) {
+            return 0;
+        }
+        SanityServerConfig cfg = cfg();
+        long now = now(player);
+        if (!cfg.getEnabled() || !hasShield(player, now)) {
+            return baseTicks;
+        }
+        UUID id = player.getUUID();
+        double cur = shieldDurability.getOrDefault(id, 0.0);
+        if (cur <= 0.0) {
+            return baseTicks;
+        }
+        int desired = (int) Math.floor(baseTicks * cfg.getBarrierShieldVoidLockReduction());
+        int affordable = (int) Math.floor(cur / 2.0 * 5.0);
+        int reduction = Math.min(desired, affordable);
+        if (reduction <= 0) {
+            return baseTicks;
+        }
+        absorbByShield(player, reduction / 5.0 * 2.0, now);
+        return baseTicks - reduction;
+    }
+
+    private static double computeVoidSanityHit(ServerPlayer player, SanityServerConfig cfg,
+                                               double multiplier, long now) {
+        double hit = cfg.getInfiniteVoidHitSanity() * multiplier;
+        if (SanityTruthVerse.hasVerse(player, 8)) {
+            hit *= 0.8;
+        }
+        if (hit <= 0.0) {
+            return 0.0;
+        }
+        double absorbed = absorbByShield(player, hit * cfg.getBarrierShieldVoidHitShieldShare(), now);
+        return Math.max(0.0, hit - absorbed);
+    }
+
+    /** 由净化锚点屏障触发的无量空处理智冲击：只扣（被护盾减免后的）理智，不施加也不改变任何领域锁。 */
+    public static void applyVoidSanityOnly(ServerLevel level, ServerPlayer player, double multiplier) {
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || creativeExempt(player, cfg)) {
+            return;
+        }
+        double hit = computeVoidSanityHit(player, cfg, multiplier, now(player));
+        if (hit > 0.0) {
+            applyDelta(player, -hit);
+        }
+        sendSync(player);
+    }
+
+    // ----- 燃思 -----
+
+    public static void startSanityBurn(ServerPlayer player, double seconds) {
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || !cfg.getEnableSanityBurn()) {
+            return;
+        }
+        burnUntil.put(player.getUUID(), now(player) + Math.round(seconds * 20.0));
+        sendSync(player);
+    }
+
+    public static boolean isBurnActive(ServerPlayer player) {
+        SanityServerConfig cfg = cfg();
+        return cfg.getEnabled() && cfg.getEnableSanityBurn()
+            && now(player) < burnUntil.getOrDefault(player.getUUID(), 0L);
+    }
+
+    public static float getBurnRemainingSeconds(ServerPlayer player) {
+        long rem = burnUntil.getOrDefault(player.getUUID(), 0L) - now(player);
+        return rem > 0L ? rem / 20.0f : 0.0f;
+    }
+
+    /**
+     * 燃思抵扣：把未付清的媒质余量按汇率折算成理智扣除。
+     * simulate=true 时只计算不扣理智；保底理智线防止自动抵扣把自己烧进失神锁。
+     */
+    public static long payWithBurningSanity(ServerPlayer player, long remainingMedia, boolean simulate) {
+        if (remainingMedia <= 0L) {
+            return remainingMedia;
+        }
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || !cfg.getEnableSanityBurn() || creativeExempt(player, cfg)) {
+            return remainingMedia;
+        }
+        if (!isBurnActive(player) || isLockActive(player)) {
+            return remainingMedia;
+        }
+        double floor = Math.max(cfg.getBreachThreshold() + 0.5, cfg.getBurnSanityFloor());
+        double avail = Math.max(0.0, getSanity(player) - floor);
+        double dustPerSanity = cfg.getBurnDustPerSanity()
+            * (SanityTruthVerse.hasVerse(player, 1) ? 1.25 : 1.0);
+        double perPointUnits = dustPerSanity * MediaConstants.DUST_UNIT;
+        long coverUnits = Math.min(remainingMedia, (long) Math.floor(avail * perPointUnits));
+        if (coverUnits <= 0L) {
+            return remainingMedia;
+        }
+        if (!simulate) {
+            setSanity(player, getSanity(player) - coverUnits / perPointUnits);
+            sendSync(player);
+        }
+        return remainingMedia - coverUnits;
+    }
+
+    /** 反转术式专用理智增减（正数恢复、负数扣除），不受创造豁免拦截，由调用方校验生命/理智条件。 */
+    public static void applyReversalSanity(ServerPlayer player, double delta) {
+        setSanity(player, getSanity(player) + delta);
+        sendSync(player);
+    }
+
+    // ----- 真理之册页参悟理智上限 -----
+
+    public static double getTruthSanityBonus(ServerPlayer player) {
+        AttributeInstance inst = maxSanityInstance(player);
+        if (inst == null) {
+            return 0.0;
+        }
+        AttributeModifier mod = inst.getModifier(TRUTH_ATTUNEMENT_ID);
+        return mod != null ? mod.amount() : 0.0;
+    }
+
+    /** 参悟一张册页增加理智上限；达到配置封顶时返回 false 且不改动任何数据。 */
+    public static boolean addTruthSanityBonus(ServerPlayer player) {
+        SanityServerConfig cfg = cfg();
+        AttributeInstance inst = maxSanityInstance(player);
+        if (inst == null) {
+            return false;
+        }
+        double cur = getTruthSanityBonus(player);
+        double remaining = cfg.getTruthSanityBonusCap() - cur;
+        if (remaining < 1e-4) {
+            return false;
+        }
+        double step = Math.min(cfg.getTruthSanityBonusPerPage(), remaining);
+        inst.addOrReplacePermanentModifier(new AttributeModifier(
+            TRUTH_ATTUNEMENT_ID, cur + step, AttributeModifier.Operation.ADD_VALUE));
+        sendSync(player);
+        return true;
+    }
+
+    // ----- 梦魇击杀回理智（每分钟防刷上限） -----
+
+    public static void grantNightmareRestore(ServerPlayer player, double amount) {
+        SanityServerConfig cfg = cfg();
+        if (!cfg.getEnabled() || amount <= 0.0 || creativeExempt(player, cfg)) {
+            return;
+        }
+        long now = now(player);
+        UUID id = player.getUUID();
+        long start = nightmareRestoreWindowStart.getOrDefault(id, -1L);
+        double accum = nightmareRestoreAccum.getOrDefault(id, 0.0);
+        if (start < 0L || now - start >= 1200L) {
+            start = now;
+            accum = 0.0;
+        }
+        double cap = cfg.getNightmareRestoreCapPerMinute();
+        double allowed = Math.min(amount, Math.max(0.0, cap - accum));
+        if (allowed > 0.0) {
+            setSanity(player, Math.min(getMaxSanity(player), getSanity(player) + allowed));
+            sendSync(player);
+        }
+        nightmareRestoreWindowStart.put(id, start);
+        nightmareRestoreAccum.put(id, accum + Math.max(0.0, allowed));
     }
 }

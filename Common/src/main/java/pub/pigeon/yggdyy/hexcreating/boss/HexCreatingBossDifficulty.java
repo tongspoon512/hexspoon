@@ -71,6 +71,11 @@ public final class HexCreatingBossDifficulty {
         return difficulty == Difficulty.EASY ? 100 : difficulty == Difficulty.HARD ? 60 : 80;
     }
 
+    /** 魔弹命中玩家时附带的理智震伤。 */
+    public static double boltSanityDamage(Difficulty difficulty) {
+        return difficulty == Difficulty.EASY ? 1.0 : difficulty == Difficulty.HARD ? 3.0 : 2.0;
+    }
+
     public static int voidLockSeconds(Difficulty difficulty) {
         return difficulty == Difficulty.EASY ? 8 : difficulty == Difficulty.HARD ? 14 : 10;
     }
